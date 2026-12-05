@@ -10,8 +10,8 @@ public enum AutostartResult { Applied, Declined, Failed }
 /// <summary>
 /// "Start with Windows" toggle. Two mutually exclusive mechanisms share one settings switch:
 /// <list type="bullet">
-///   <item><b>Normal</b>: installed mode uses the HKCU Run registry value; portable mode uses a
-///   Startup-folder shortcut instead, so a USB copy leaves no registry trace. Both launch unelevated.</item>
+///   <item><b>Normal</b>: installed copies use the HKCU Run registry value, and ZIP copies use a
+///   Startup-folder shortcut. Both launch unelevated.</item>
 ///   <item><b>Elevated</b> (opt-in): a Task Scheduler logon task with <c>RunLevel=HighestAvailable</c>,
 ///   so the app comes up as administrator and can paste into elevated windows — see <see cref="ElevatedStartup"/>.
 ///   The Run/Shortcut entry is removed in the same transaction.</item>
@@ -24,14 +24,16 @@ public static class Autostart
     /// instead of popping the search panel the way a hand-launched exe does.</summary>
     public const string Flag = "--autostart";
 
-    public static StartupOptions DefaultOptions => new(
+    public static StartupOptions DefaultOptions => OptionsForDirectory(AppContext.BaseDirectory);
+
+    internal static StartupOptions OptionsForDirectory(string exeDirectory) => new(
         AppId: "QuickText",
         ExecutableName: "QuickText.exe",
         TrayArguments: Flag,
         LegacyRunValueName: null,
         PlainArguments: null,
         LogonDelaySeconds: 3,
-        UseStartupShortcut: Core.AppPaths.IsPortable,
+        UseStartupShortcut: !File.Exists(Path.Combine(exeDirectory, "installed.mode")),
         LegacyTaskNames: LegacyTasks
     );
 
@@ -61,69 +63,40 @@ public static class Autostart
         return Path.Combine(AppContext.BaseDirectory, executableName);
     }
 
-    /// <summary>Which mechanism is live right now, read from the OS rather than from settings.
-    /// Elevated wins when both exist, because that is the one Windows will actually run with elevation.</summary>
-    public static (bool Enabled, bool Elevated) CurrentState(IStartupStore? storeOverride = null, StartupOptions? optionsOverride = null)
+    internal readonly record struct State(bool Enabled, bool Elevated, bool NeedsRepair = false);
+
+    internal static State? TryReadState()
     {
-        var options = optionsOverride ?? DefaultOptions;
-        var store = storeOverride ?? new WindowsStartupStore();
+        if (ElevatedStartup.IsHelperPending) return null;
         try
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-            string userSid = identity.User?.Value ?? "";
-            if (string.IsNullOrEmpty(userSid)) return Fallback();
-
-            string exePath = ResolveExePath(options.ExecutableName);
-            var target = ElevatedStartup.Target(options, exePath, userSid);
-            string? taskXml = store.ReadTask(target.TaskName);
-            if (taskXml != null && ElevatedStartup.Owned(taskXml, target))
-                return (true, true);
-
-            if (options.LegacyTaskNames is { } legacyNames)
+            var options = DefaultOptions;
+            var target = ElevatedStartup.Target(options, Environment.ProcessPath ?? "", identity.User!.Value);
+            var store = new WindowsStartupStore();
+            string? task = store.ReadTask(target.TaskName);
+            if (task is not null && !ElevatedStartup.Owned(task, target)) return null;
+            string? run = store.ReadRun(options.AppId);
+            var shortcut = store.ReadShortcut(options.AppId);
+            foreach (string name in LegacyTasks)
             {
-                foreach (var legacy in legacyNames)
-                {
-                    string? legXml = store.ReadTask(legacy);
-                    if (legXml != null && (ElevatedStartup.Owned(legXml, target) || ElevatedStartup.BelongsToLegacyQuickText(legXml, userSid)))
-                        return (true, true);
-                }
+                string? legacy = store.ReadTask(name);
+                if (legacy is not null && (ElevatedStartup.Owned(legacy, target) ||
+                    ElevatedStartup.BelongsToLegacyQuickText(legacy, target.UserSid)))
+                    return new(true, true, true);
             }
-
-            if (options.UseStartupShortcut)
-            {
-                var shortcut = store.ReadShortcut(options.AppId);
-                if (shortcut != null && string.Equals(shortcut.Executable, exePath, StringComparison.OrdinalIgnoreCase))
-                    return (true, false);
-            }
-            else
-            {
-                string? run = store.ReadRun(options.AppId);
-                if (run != null && PointsAtUs(run, exePath))
-                    return (true, false);
-            }
-
-            return (false, false);
+            if (task is not null)
+                return new(true, true, !ElevatedStartup.Matches(task, target) || run is not null || shortcut is not null);
+            if (run is null && shortcut is null) return new(false, false);
+            return new(true, false, options.UseStartupShortcut
+                ? run is not null || !ElevatedStartup.MatchesShortcut(shortcut, ElevatedStartup.PlainShortcut(target))
+                : shortcut is not null || run != ElevatedStartup.PlainCommand(target));
         }
-        catch
+        catch (Exception ex)
         {
-            return Fallback();
+            QuickText.Core.Log.Error("read startup state", ex);
+            return null;
         }
-
-        static (bool, bool) Fallback() =>
-            (AppState.Current.Settings.Autostart, AppState.Current.Settings.AutostartElevated);
-    }
-
-    internal static bool PointsAtUs(string command, string exePath)
-    {
-        if (string.IsNullOrEmpty(exePath)) return false;
-        var c = command.Trim();
-        if (c.StartsWith('"'))
-        {
-            int end = c.IndexOf('"', 1);
-            return end > 0 && string.Equals(c[1..end], exePath, StringComparison.OrdinalIgnoreCase);
-        }
-        return string.Equals(c, exePath, StringComparison.OrdinalIgnoreCase) ||
-               (c.StartsWith(exePath, StringComparison.OrdinalIgnoreCase) && c.Length > exePath.Length && c[exePath.Length] == ' ');
     }
 
     /// <summary>
@@ -150,13 +123,17 @@ public static class Autostart
     /// Apply the (enabled, elevated) setting asynchronously via <see cref="ElevatedStartup.ChangeAsync"/>.
     /// Handles UAC helper dispatch without blocking the WPF dispatcher.
     /// </summary>
-    public static Task<StartupResult> ApplyAsync(bool enabled, bool elevated, StartupOptions? optionsOverride = null)
+    public static Task<StartupResult> ApplyAsync(bool enabled, bool elevated, bool repair = false) =>
+        ApplyAsync(enabled, elevated, repair, ElevatedStartup.ChangeAsync);
+
+    internal static Task<StartupResult> ApplyAsync(bool enabled, bool elevated, bool repair,
+        Func<StartupOperation, StartupOptions, Task<StartupResult>> change)
     {
-        var options = optionsOverride ?? DefaultOptions;
+        var options = DefaultOptions;
         StartupOperation op = (!enabled)
             ? StartupOperation.Uninstall
-            : (!elevated ? StartupOperation.Plain : StartupOperation.Install);
+            : (!elevated ? StartupOperation.Plain : repair ? StartupOperation.Repair : StartupOperation.Install);
 
-        return ElevatedStartup.ChangeAsync(op, options);
+        return change(op, options);
     }
 }

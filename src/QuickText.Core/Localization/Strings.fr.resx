@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>Résultats : {0}</value></data>
   <data name="Settings.HotkeyHint"><value>Cliquez, puis appuyez sur une touche ; les touches ordinaires nécessitent Ctrl / Alt / Shift / Win, les touches de fonction F1–F24 peuvent être utilisées seules</value></data>
   <data name="Settings.HotkeyPrompt"><value>Appuyez sur des touches… (Esc pour annuler)</value></data>
-  <data name="Settings.Portable"><value>Mode portable</value></data>
-  <data name="Settings.PortableHint"><value>Conserve les données dans un dossier Data à côté de l'application — se transporte sur une clé USB, ne laisse rien sur l'hôte. Le bouton crée le marqueur pour vous ; prend effet après un redémarrage et nécessite l'application dans un emplacement inscriptible.</value></data>
-  <data name="Settings.PortableRestart"><value>Mode portable modifié — redémarrez pour appliquer. Déplacez votre bibliothèque de texte avec Exporter / Importer une sauvegarde.</value></data>
+  <data name="Settings.Portable"><value>Conserver les données à côté de l’application</value></data>
+  <data name="Settings.PortableHint"><value>Après redémarrage, les réglages, l’historique d’utilisation, les sauvegardes et la bibliothèque par défaut sont stockés dans le dossier Data à côté de l’application. Ce dossier doit être accessible en écriture.</value></data>
+  <data name="Settings.PortableRestart"><value>L’emplacement des données pour le prochain démarrage est enregistré. Pour déplacer votre bibliothèque, exportez puis importez une sauvegarde.</value></data>
   <data name="Settings.PortableFailed"><value>Impossible d'écrire à côté de l'application (elle est peut-être dans un emplacement en lecture seule comme Program Files). Le mode portable nécessite l'application dans un emplacement inscriptible, comme une clé USB.</value></data>
   <data name="Settings.CheckUpdates"><value>Vérifier les mises à jour au démarrage</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Si cette option est activée, l'application contacte GitHub une fois au démarrage pour vérifier et télécharger une version plus récente sur le disque local. Elle ne remplace jamais le programme en cours d'exécution ; c'est la seule opération réseau de l'application.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Effacer</value></data>
   <data name="Search.Preview"><value>Développer ou réduire l’aperçu (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Modifications non enregistrées</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Actualiser</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Réparer le démarrage</value></data>
 </root>

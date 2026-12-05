@@ -29,13 +29,15 @@
                         <!-- The name as the author wrote it, without the braces: those are template
                              syntax, and the dialog title already says these are variables. Not
                              capitalised either — the names are user-authored and often not Latin. -->
-                        <TextBlock Text="{Binding Name}" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock x:Name="VariableLabel" Text="{Binding Name}" Style="{StaticResource FieldLabel}"/>
                         <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource DarkTextBox}" FontSize="14"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=VariableLabel}"
                                  Visibility="{Binding TextBoxVis}"/>
                         <ComboBox IsEditable="True" FontSize="14" Style="{StaticResource DarkComboBox}"
                                   ItemsSource="{Binding Options}"
                                   Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=VariableLabel}"
                                   Visibility="{Binding ComboVis}"/>
                     </StackPanel>
                 </DataTemplate>

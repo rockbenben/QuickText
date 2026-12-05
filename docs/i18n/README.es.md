@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Compacto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Compacto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+Al actualizar se conserva la instalación para el usuario actual o para todos los usuarios. [Cómo eliminar la copia antigua si están instaladas las versiones 1.5.0 y 1.5.1 (en inglés)](../duplicate-install.md#english)
+
+La desinstalación conserva tus datos y elimina las entradas de inicio de QuickText que apuntan a esta copia. Quizá tengas que eliminar manualmente las entradas de los perfiles de usuarios que hayan cerrado sesión.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 El ejecutable no está firmado con código, por lo que Windows SmartScreen avisará en la primera ejecución: haz clic en **Más información → Ejecutar de todas formas**.
@@ -53,12 +57,12 @@ Allí donde **escribes lo mismo una y otra vez en Windows**. Vive en la bandeja 
 
 En **cualquier lugar donde puedas escribir**: por ejemplo, necesitas tu correo en un cuadro de chat:
 
-1. **Invoca** — pulsa `Ctrl+Shift+8`; el panel aparece sobre la ventana activa.
+1. **Invoca** — pulsa `Ctrl+Shift+8`; el panel aparece sobre la ventana activa. Suelta las teclas y vuelve a pulsar el atajo para ocultar el panel.
 2. **Busca** — escribe unas pocas letras; las coincidencias se resaltan. Busca por nombre, pinyin (completo + iniciales), abreviatura y cuerpo.
 3. **Enter** — el correo se pega **justo donde estaba tu cursor**. Listo.
 
 > No escribas nada para navegar por categoría, con `Recientes` / `Favoritos` fijados arriba; los que más usas **suben solos** de forma automática.
-> `↑↓` mover · `←→` cambiar de categoría · `Alt+1–9` selección rápida · doble clic para enviar · `Esc` para cerrar.
+> `↑↓` mover · `←→` cambiar de categoría · `Alt+1–9` selección rápida · doble clic en un fragmento para enviarlo · `Esc` para cerrar.
 
 ## Tres formas de acceder: elige la que te venga bien
 
@@ -98,7 +102,7 @@ Haz doble clic en **`QuickText.exe`**; vive en la **bandeja del sistema** (sin b
 
 - **Bandeja → Abrir Gestor** — el editor completo: categorías y fragmentos a la izquierda, editor a la derecha. Añade/renombra/elimina categorías (con una etiqueta de **7 colores**), edita fragmentos (nombre, abreviatura, cuerpo, imagen). Arrastra para reordenar o mover entre categorías; `Ctrl+Z` deshace un borrado.
 - **Bandeja → Nuevo desde el portapapeles** — crea un fragmento nuevo a partir del portapapeles actual y ábrelo en el Gestor para completarlo (pulsa **Guardar** para escribirlo en disco; al cerrar el Gestor te preguntará si guardar o descartar).
-- **Crear en el panel** — escribe el texto en el cuadro de búsqueda y pulsa `Ctrl+N` para guardarlo como un fragmento nuevo (ese texto pasa a ser el cuerpo; `@categoría …` lo archiva en esa categoría) y saltar al Gestor a completarlo (`Ctrl+E` edita el seleccionado).
+- **Crear en el panel** — escribe el texto en el cuadro de búsqueda y pulsa `Ctrl+N` para guardarlo como un fragmento nuevo (ese texto pasa a ser el cuerpo; `@categoría …` lo archiva en esa categoría, aunque esté vacía) y saltar al Gestor a completarlo (`Ctrl+E` edita el seleccionado).
 
 > **Texto largo / código**: el botón `⤢` sobre el cuerpo lo abre en un editor casi a pantalla completa (o pulsa `Ctrl+Shift+Enter` en el cuerpo); `Esc` o «Listo» finaliza la edición; si cambiaste algo, primero se pregunta si guardar o descartar. Con «Activar marcadores {variable}» marcado, los tokens se **colorean según su tipo** —variables en cian, tokens automáticos como `{date}` en ámbar, `{snippet:x}` en morado, `{cursor}` en cian discontinuo— mientras que un nombre de fragmento mal escrito, un formato de fecha inválido o una llave sin cerrar recibe un **subrayado ondulado rojo** que, al pasar el cursor por encima, muestra el motivo. Todo eso se pega **tal cual** al enviar, algo que antes solo se descubría después de pegar lo que no tocaba. Pasar el cursor sobre un token de fecha también muestra una vista previa de su valor resuelto. Para código, deja la casilla sin marcar: el resaltado queda entonces completamente desactivado, así que un cuerpo lleno de `{}` se mantiene tranquilo, y la barra de estado solo indica cuántos tokens se emitirán tal cual. También incluye: **Enter conserva la sangría** y **`Tab` sangra toda una selección de varias líneas**.
 >
@@ -164,7 +168,7 @@ Elige una categoría en la barra lateral. Los cambios sin guardar se conservan a
 | ----------------------------------------------------- | -------------------------------------------------------------------- |
 | Invocar / cerrar panel                                | `Ctrl+Shift+8` (configurable) / `Esc`                                |
 | Seleccionar / cambiar de categoría / selección rápida | `↑↓` / `←→` / `Alt+1–9`                                              |
-| Enviar                                                | `Enter` o doble clic (un solo clic opcional)                         |
+| Enviar                                                | `Enter` o doble clic en un fragmento (un solo clic opcional)                         |
 | Marcar / desmarcar favorito                           | `Ctrl+D`                                                             |
 | Crear / editar en el panel                            | `Ctrl+N` / `Ctrl+E`                                                  |
 | Vista previa: expandir / contraer                     | `Ctrl+Space` (si hay vista previa)                                   |
@@ -202,7 +206,7 @@ Carpeta de datos (por defecto `Documents\QuickText`, cambiable en Ajustes, puede
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Escrituras atómicas** (`*.tmp` → `File.Replace`) para que una sincronización nunca lea un archivo a medio escribir; recarga en caliente con `FileSystemWatcher` (agrupada), con una protección contra la propia escritura.
 - El estado propio de la máquina se mantiene **fuera de la carpeta de sincronización**: los ajustes en `%APPDATA%\QuickText\settings.json`, los recuentos de uso / favoritos en `%APPDATA%\QuickText\usage.stats` (cambian en cada envío y entrarían en conflicto entre máquinas), las copias automáticas diarias en `%APPDATA%\QuickText\backups\`.
-- **Modo portátil** (sin rastro / USB): actívalo en **Ajustes → Datos → Modo portátil** — coloca un marcador `QuickText.portable` junto a `QuickText.exe` y **se aplica en el siguiente reinicio** (el primer arranque portátil lleva consigo tus ajustes y tu uso, así que no reconfiguras). Los ajustes, el uso, las copias de seguridad y la biblioteca por defecto pasan entonces a estar bajo `<carpeta del exe>\Data\` en lugar de `%APPDATA%` / Documents, y "iniciar con Windows" usa un acceso directo en la carpeta de Inicio en vez del registro, de modo que toda la herramienta viaja en una memoria USB sin dejar nada en el equipo anfitrión. La aplicación debe estar en una ubicación con permiso de escritura (una memoria USB, no `Program Files`); la **biblioteca de texto se mueve con Exportar / Importar copia de seguridad**. El inicio con Windows se registra por modo, así que vuelve a marcarlo en el nuevo modo tras cambiar si lo quieres. La única excepción a la promesa de no dejar nada es **"iniciar como administrador al iniciar sesión"**: la tarea de inicio de sesión siempre queda en el Programador de tareas de ese equipo, incluso en modo portátil. Déjalo desactivado para la disposición instalada de arriba (la opción correcta cuando la carpeta de datos es una unidad de sincronización).<br>_(Tiene que ser un archivo marcador, no un ajuste normal: decide dónde vive `settings.json` mismo; el interruptor solo surte efecto en el siguiente arranque, sin alterar nunca la sesión actual.)_
+- **Guardar los datos junto a la aplicación** — **Ajustes → Guardar los datos junto a la aplicación** — coloca un marcador `QuickText.portable` junto a `QuickText.exe` y **se aplica en el siguiente reinicio** (el primer arranque portátil lleva consigo tus ajustes y tu uso, así que no reconfiguras). Los ajustes, el uso, las copias de seguridad y la biblioteca por defecto pasan entonces a estar bajo `<carpeta del exe>\Data\`. La edición instalada usa la entrada Run del usuario actual y el ZIP portátil usa un acceso directo en la carpeta Inicio. El inicio como administrador usa una tarea local de inicio de sesión de la misma cuenta. Si mueves el programa, repara el inicio desde Ajustes.
 
 ## Marca
 

@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Gọn nhẹ | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Gọn nhẹ | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+Khi nâng cấp, phạm vi cài đặt cho người dùng hiện tại hoặc tất cả người dùng được giữ nguyên. [Cách gỡ bản cũ khi máy đã cài cả 1.5.0 và 1.5.1 (tiếng Anh)](../duplicate-install.md#english)
+
+Khi gỡ cài đặt, dữ liệu của bạn được giữ lại và các mục khởi động QuickText trỏ đến bản này sẽ được xóa. Có thể cần xóa thủ công các mục trong hồ sơ của người dùng đã đăng xuất.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 Tệp exe chưa có chữ ký số nên lần chạy đầu tiên Windows SmartScreen sẽ cảnh báo: nhấp **More info → Run anyway**.
@@ -53,12 +57,12 @@ Bất cứ nơi nào bạn **gõ đi gõ lại cùng một thứ trên Windows**
 
 Ở **bất kỳ nơi nào bạn có thể gõ** — chẳng hạn bạn cần email của mình trong một ô chat:
 
-1. **Gọi ra** — nhấn `Ctrl+Shift+8`; bảng điều khiển hiện lên trên cửa sổ đang hoạt động.
+1. **Gọi ra** — nhấn `Ctrl+Shift+8`; bảng điều khiển hiện lên trên cửa sổ đang hoạt động. Thả phím rồi nhấn lại tổ hợp này để ẩn bảng.
 2. **Tìm kiếm** — gõ vài chữ cái; các kết quả khớp được tô sáng. Nó khớp với tên, bính âm (đầy đủ + chữ cái đầu), từ viết tắt, và nội dung.
 3. **Enter** — email được dán **ngay tại nơi con trỏ của bạn vừa ở**. Xong.
 
 > Không gõ gì để duyệt theo danh mục, với `Gần đây` / `Yêu thích` được ghim lên đầu; những mục bạn dùng nhiều nhất **tự động nổi lên trên cùng**.
-> `↑↓` di chuyển · `←→` chuyển danh mục · `Alt+1–9` chọn nhanh · nhấp đúp để gửi · `Esc` để đóng.
+> `↑↓` di chuyển · `←→` chuyển danh mục · `Alt+1–9` chọn nhanh · nhấp đúp vào đoạn văn bản để gửi · `Esc` để đóng.
 
 ## Ba cách để dùng nó — chọn cái phù hợp
 
@@ -98,7 +102,7 @@ Nhấp đúp **`QuickText.exe`**; nó nằm trong **khay hệ thống** (không 
 
 - **Khay → Mở Trình quản lý** — trình soạn thảo đầy đủ: danh mục và đoạn văn bản bên trái, trình soạn thảo bên phải. Thêm/đổi tên/xóa danh mục (với thẻ **7 màu**), chỉnh sửa đoạn văn bản (tên, từ viết tắt, nội dung, hình ảnh). Kéo để sắp xếp lại hoặc chuyển giữa các danh mục; `Ctrl+Z` hoàn tác một thao tác xóa.
 - **Khay → Tạo mới từ clipboard** — tạo một đoạn văn bản mới từ clipboard hiện tại và mở nó trong Trình quản lý để hoàn thiện (nhấn **Lưu** để ghi vào ổ đĩa; đóng Trình quản lý sẽ hỏi bạn muốn lưu hay hủy).
-- **Tạo trong bảng** — gõ nội dung vào ô tìm kiếm và nhấn `Ctrl+N` để lưu thành đoạn mới (văn bản đó trở thành nội dung; `@danh mục …` xếp nó vào danh mục đó) và nhảy đến Trình quản lý để hoàn thiện (`Ctrl+E` chỉnh sửa mục đang chọn).
+- **Tạo trong bảng** — gõ nội dung vào ô tìm kiếm và nhấn `Ctrl+N` để lưu thành đoạn mới (văn bản đó trở thành nội dung; `@Inbox …` xếp nó vào danh mục Inbox, kể cả khi danh mục còn trống) và nhảy đến Trình quản lý để hoàn thiện (`Ctrl+E` chỉnh sửa mục đang chọn).
 
 > **Văn bản dài / mã**: nút `⤢` phía trên nội dung sẽ mở nó trong một trình soạn thảo gần như toàn màn hình (hoặc nhấn `Ctrl+Shift+Enter` trong nội dung); `Esc` hoặc "Xong" kết thúc phiên chỉnh sửa; nếu có thay đổi, nó sẽ hỏi lưu hay bỏ trước. Khi đánh dấu "Bật trình giữ chỗ {biến}", các token được **tô màu theo loại** — biến màu xanh lơ, token tự động như `{date}` màu hổ phách, `{snippet:x}` màu tím, `{cursor}` màu xanh lơ nét đứt — trong khi tên đoạn văn bản gõ sai, định dạng ngày không hợp lệ hoặc dấu ngoặc nhọn chưa đóng sẽ nhận một **đường gạch chân sóng màu đỏ** mà bạn có thể di chuột qua để xem lý do. Tất cả những thứ đó được dán **nguyên văn** khi gửi, điều mà trước đây chỉ có thể phát hiện được sau khi đã dán nhầm. Di chuột qua một token ngày cũng hiển thị bản xem trước giá trị đã được giải quyết của nó. Với mã, hãy để hộp kiểm chưa đánh dấu: việc tô màu bị tắt hoàn toàn, nên một nội dung đầy `{}` vẫn im lặng, và thanh trạng thái chỉ ghi chú có bao nhiêu token sẽ được xuất nguyên trạng. Cũng có thêm: **Enter giữ nguyên thụt lề** và **`Tab` thụt lề cả một vùng chọn nhiều dòng**.
 >
@@ -164,7 +168,7 @@ Chọn danh mục trong thanh bên để chỉnh cài đặt. Các thay đổi c
 | ----------------------------------- | ------------------------------------------------------------ |
 | Gọi ra / đóng bảng                  | `Ctrl+Shift+8` (có thể cấu hình) / `Esc`                     |
 | Chọn / chuyển danh mục / chọn nhanh | `↑↓` / `←→` / `Alt+1–9`                                      |
-| Gửi                                 | `Enter` hoặc nhấp đúp (nhấp một lần tùy chọn)                |
+| Gửi                                 | `Enter` hoặc nhấp đúp vào đoạn văn bản (nhấp một lần tùy chọn)                |
 | Yêu thích / bỏ yêu thích            | `Ctrl+D`                                                     |
 | Tạo / chỉnh sửa trong bảng          | `Ctrl+N` / `Ctrl+E`                                          |
 | Xem trước: mở rộng / thu gọn        | `Ctrl+Space` (khi có xem trước)                              |
@@ -202,7 +206,7 @@ Thư mục dữ liệu (mặc định `Documents\QuickText`, có thể thay đ�
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Ghi nguyên tử** (`*.tmp` → `File.Replace`) để việc đồng bộ không bao giờ đọc một tệp ghi dở; tải lại nóng bằng `FileSystemWatcher` (được gộp lại), với một cơ chế bảo vệ chống tự-ghi.
 - Trạng thái cục bộ của máy nằm **ngoài thư mục đồng bộ**: cài đặt trong `%APPDATA%\QuickText\settings.json`, số lượt dùng / mục yêu thích trong `%APPDATA%\QuickText\usage.stats` (chúng thay đổi mỗi lần gửi và sẽ xung đột giữa các máy), tự động sao lưu hàng ngày trong `%APPDATA%\QuickText\backups\`.
-- **Chế độ di động** (không để lại dấu vết / USB): bật nó ở **Cài đặt → Dữ liệu → Chế độ di động** — nó đặt một tệp đánh dấu `QuickText.portable` cạnh `QuickText.exe` và **áp dụng ở lần khởi động lại tiếp theo** (lần khởi động di động đầu tiên mang theo cài đặt và số lượt dùng của bạn, nên bạn không phải cấu hình lại). Cài đặt, số lượt dùng, bản sao lưu và thư viện mặc định khi đó nằm dưới `<exe folder>\Data\` thay vì `%APPDATA%` / Documents, và "khởi động cùng Windows" dùng một shortcut trong thư mục Startup thay vì registry — nên toàn bộ công cụ di chuyển được trên một chiếc USB và không để lại gì trên máy chủ. Ứng dụng phải nằm ở một vị trí có thể ghi (một chiếc USB, không phải `Program Files`); **thư viện văn bản di chuyển qua Xuất / Nhập bản sao lưu**. Khởi động-cùng-Windows được theo dõi theo từng chế độ, nên hãy đánh dấu lại nó ở chế độ mới sau khi chuyển đổi nếu bạn muốn. Ngoại lệ duy nhất của lời hứa không để lại gì trên máy chủ là **"khởi động với quyền quản trị khi đăng nhập"**: tác vụ đăng nhập luôn nằm trong Task Scheduler của máy đó, kể cả ở chế độ di động. Để tắt nó cho bố cục đã cài đặt ở trên (lựa chọn đúng khi thư mục dữ liệu là một ổ đĩa đồng bộ).<br>_(Nó bắt buộc phải là một tệp đánh dấu, không phải một cài đặt thông thường — nó quyết định bản thân `settings.json` nằm ở đâu; công tắc chỉ có hiệu lực ở lần khởi động tiếp theo, không bao giờ làm gián đoạn phiên hiện tại.)_
+- **Lưu dữ liệu cạnh ứng dụng** — **Cài đặt → Lưu dữ liệu cạnh ứng dụng** — nó đặt một tệp đánh dấu `QuickText.portable` cạnh `QuickText.exe` và **áp dụng ở lần khởi động lại tiếp theo** (lần khởi động di động đầu tiên mang theo cài đặt và số lượt dùng của bạn, nên bạn không phải cấu hình lại). Cài đặt, số lượt dùng, bản sao lưu và thư viện mặc định khi đó nằm dưới `<exe folder>\Data\`. Bản cài đặt dùng mục Run của người dùng hiện tại, còn ZIP di động dùng lối tắt trong thư mục Startup. Khởi động với quyền quản trị dùng tác vụ đăng nhập cục bộ của cùng tài khoản. Sau khi di chuyển ứng dụng, hãy sửa khởi động tự động trong cài đặt.
 
 ## Thương hiệu
 

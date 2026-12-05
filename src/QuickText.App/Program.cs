@@ -14,6 +14,14 @@ public static class Program
             ex => QuickText.Core.Log.Error("elevated startup helper", ex), out int code))
             return code;
 
+        if (args is ["--prepare-uninstall"])
+        {
+            var options = Autostart.DefaultOptions;
+            if (options.UseStartupShortcut) return 4;
+            var result = ElevatedStartup.ChangeAsync(StartupOperation.UninstallInstalled, options).GetAwaiter().GetResult();
+            return result.Outcome is StartupOutcome.Applied or StartupOutcome.Unchanged ? 0 : 4;
+        }
+
         var app = new App();
         app.InitializeComponent();
         return app.Run();

@@ -1,0 +1,32 @@
+// Include in [Code] for a per-user installation. Define CleanupExe and CleanupArgs
+// for the app's existing, path-scoped cleanup entry point.
+#ifndef DispatchCleanupByScope
+<event('CurUninstallStepChanged')>
+#endif
+procedure CleanPerUserIntegration(Step: TUninstallStep);
+var
+  Exe, Detail: String;
+  Code: Integer;
+begin
+  if Step <> usUninstall then Exit;
+  Exe := ExpandConstant('{app}\{#CleanupExe}');
+  if not FileExists(Exe) then begin
+    Detail := 'The application executable is missing. Uninstall will continue. Check Windows for integration entries pointing to ' + Exe;
+    Log(Detail);
+    if not UninstallSilent then MsgBox(Detail, mbInformation, MB_OK);
+    Exit;
+  end;
+
+  if IsAdmin then
+    Detail := 'Run this per-user uninstaller as the installing user without elevation.'
+  else begin
+    if Exec(Exe, '{#CleanupArgs}', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then begin
+      if Code = 0 then Exit;
+      Detail := Format('Application cleanup returned %d. Check startup settings and retry.', [Code]);
+    end else
+      Detail := 'Could not start application cleanup: ' + SysErrorMessage(Code);
+  end;
+  Log(Detail);
+  if not UninstallSilent then MsgBox(Detail, mbError, MB_OK);
+  Abort;
+end;

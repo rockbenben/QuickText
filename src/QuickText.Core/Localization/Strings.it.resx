@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>Risultati: {0}</value></data>
   <data name="Settings.HotkeyHint"><value>Fai clic, poi premi un tasto; i tasti normali richiedono Ctrl / Alt / Shift / Win, i tasti funzione F1–F24 possono essere usati da soli</value></data>
   <data name="Settings.HotkeyPrompt"><value>Premi i tasti… (Esc per annullare)</value></data>
-  <data name="Settings.Portable"><value>Modalità portatile</value></data>
-  <data name="Settings.PortableHint"><value>Mantiene i dati in una cartella Data accanto all'app — viaggia su una chiavetta USB, non lascia nulla sull'host. L'interruttore crea il marcatore per te; ha effetto dopo un riavvio e richiede l'app in una posizione scrivibile.</value></data>
-  <data name="Settings.PortableRestart"><value>Modalità portatile cambiata — riavvia per applicare. Sposta la tua libreria di testi con Esporta / Importa backup.</value></data>
+  <data name="Settings.Portable"><value>Salva i dati accanto all’app</value></data>
+  <data name="Settings.PortableHint"><value>Dopo il riavvio, impostazioni, cronologia d’uso, backup e raccolta predefinita vengono salvati nella cartella Data accanto all’app. La cartella dell’app deve essere scrivibile.</value></data>
+  <data name="Settings.PortableRestart"><value>Posizione dei dati salvata per il prossimo avvio. Esporta e importa un backup per spostare la raccolta di testi.</value></data>
   <data name="Settings.PortableFailed"><value>Impossibile scrivere accanto all'app (potrebbe trovarsi in una posizione di sola lettura come Program Files). La modalità portatile richiede l'app in una posizione scrivibile, come una chiavetta USB.</value></data>
   <data name="Settings.CheckUpdates"><value>Controlla aggiornamenti all'avvio</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Se attivata, l'app contatta GitHub una volta all'avvio per verificare e scaricare una versione più recente sul disco locale. Non sostituisce il programma in esecuzione; è l'unica operazione di rete dell'app.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Cancella</value></data>
   <data name="Search.Preview"><value>Espandi o comprimi l’anteprima (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Modifiche non salvate</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Aggiorna</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Ripara avvio</value></data>
 </root>

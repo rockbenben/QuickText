@@ -1,0 +1,6 @@
+; Include under [Setup] for an x64 app payload (including x64 emulation on Arm).
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+DisableProgramGroupPage=yes
+CloseApplications=yes
+RestartApplications=no

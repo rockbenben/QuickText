@@ -32,6 +32,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Compact | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Compact | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+New installations default to the current user. Upgrades keep the existing per-user or all-users scope. [Remove a duplicate 1.5.0 installation after upgrading to 1.5.1](docs/duplicate-install.md#english)
+
+Uninstalling keeps your data and removes QuickText startup entries that point to this copy. Startup entries in signed-out users’ profiles may need manual removal.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 The exe isn't code-signed, so Windows SmartScreen warns on first run: click **More info → Run anyway**.
@@ -55,12 +59,12 @@ Wherever you **type the same thing over and over on Windows**. It lives in the t
 
 In **any place you can type** — say you need your email in a chat box:
 
-1. **Summon** — press `Ctrl+Shift+8`; the panel appears over the active window.
+1. **Summon** — press `Ctrl+Shift+8`; the panel appears over the active window. Release it and press again to hide the panel.
 2. **Search** — type a few letters; matches are highlighted. It matches the name, pinyin (full + initials), abbreviation, and body.
 3. **Enter** — the email is pasted **right where your cursor was**. Done.
 
 > Type nothing to browse by category, with `Recent` / `Favorites` pinned on top; the ones you use most **float to the top** automatically.
-> `↑↓` move · `←→` switch category · `Alt+1–9` quick-pick · double-click to send · `Esc` to close.
+> `↑↓` move · `←→` switch category · `Alt+1–9` quick-pick · double-click a snippet to send · `Esc` to close.
 
 ## Three ways to reach it — pick what fits
 
@@ -100,7 +104,7 @@ Double-click **`QuickText.exe`**; it lives in the **system tray** (no taskbar bu
 
 - **Tray → Open Manager** — the full editor: categories and snippets on the left, the editor on the right. Add/rename/delete categories (with a **7-color** tag), edit snippets (name, abbreviation, body, image). Drag to reorder or move between categories; `Ctrl+Z` undoes a delete.
 - **Tray → New from clipboard** — create a new snippet from the current clipboard and open it in the Manager to finish (press **Save** to write it to disk; nothing is written until you do, and anything unsaved is confirmed before it can be lost — on closing the Manager, on closing the enlarged editor, and on switching to another snippet).
-- **Create in the panel** — type the text in the search box and press `Ctrl+N` to save it as a new snippet (that text becomes the body; `@category …` files it in that category) and jump to the Manager to finish (`Ctrl+E` edits the selected one).
+- **Create in the panel** — type the text in the search box and press `Ctrl+N` to save it as a new snippet (that text becomes the body; `@category …` files it in the named category, even when it is empty) and jump to the Manager to finish (`Ctrl+E` edits the selected one).
 
 > **Long text / code**: the `⤢ Enlarge` button above the body opens it in a near-full-screen editor (or press `Ctrl+Shift+Enter` in the body); `Esc` or "Done" ends the session; if you changed anything it asks whether to save or discard first. With "enable {variable} placeholders" checked, tokens are **tinted by kind** — variables cyan, auto tokens like `{date}` amber, `{snippet:x}` purple, `{cursor}` cyan dashed — while a misspelled snippet name, an invalid date format or an unclosed brace gets a **red squiggle** you can hover for the reason. All of those paste **verbatim** at send time, which used to be discoverable only after pasting the wrong thing. Hovering a date token also previews its resolved value. For code, leave the checkbox off: highlighting is fully disabled so a body full of `{}` stays quiet, and the status bar just notes how many tokens will be output as-is. Also included: **Enter keeps indentation** and **`Tab` indents a whole multi-line selection**.
 >
@@ -166,7 +170,7 @@ Choose a category in the sidebar to edit its settings. Switching categories keep
 | ------------------------------------- | ------------------------------------------------------- |
 | Summon / close panel                  | `Ctrl+Shift+8` (configurable) / `Esc`                   |
 | Select / switch category / quick-pick | `↑↓` / `←→` / `Alt+1–9`                                 |
-| Send                                  | `Enter` or double-click (single-click optional)         |
+| Send                                  | `Enter` or double-click a snippet (single-click optional)         |
 | Favorite / unfavorite                 | `Ctrl+D`                                                |
 | Create / edit in panel                | `Ctrl+N` / `Ctrl+E`                                     |
 | Preview: expand / collapse            | `Ctrl+Space` (when a preview shows)                     |
@@ -204,7 +208,7 @@ Data folder (default `Documents\QuickText`, changeable in Settings, can point at
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Atomic writes** (`*.tmp` → `File.Replace`) so a sync never reads a half-written file; `FileSystemWatcher` hot-reload (coalesced), with a self-write guard.
 - Machine-local state stays **out of the sync folder**: settings in `%APPDATA%\QuickText\settings.json`, usage counts / favorites in `%APPDATA%\QuickText\usage.stats` (they change on every send and would conflict across machines), daily auto-backups in `%APPDATA%\QuickText\backups\`.
-- **Portable mode** (trace-free / USB): turn it on under **Settings → Data → Portable mode** — it drops a `QuickText.portable` marker next to `QuickText.exe` and **applies on the next restart** (the first portable start carries your settings and usage across, so you don't reconfigure). Settings, usage, backups, downloaded updates and the default library then live under `<exe folder>\Data\` instead of `%APPDATA%` / Documents, and "start with Windows" uses a Startup-folder shortcut rather than the registry — so the whole tool travels on a stick and leaves nothing on the host. The app must sit in a writable location (a USB stick, not `Program Files`); the **text library moves via Export / Import backup**. Start-with-Windows is tracked per mode, so re-tick it in the new mode after switching if you want it. The **"start as administrator"** variant is the one exception to the trace-free promise: a logon task always lives on that machine's Task Scheduler, even in portable mode. Leave it off for the installed layout above (the right choice when the data folder is a sync drive).<br>_(It has to be a marker file, not a plain setting — it decides where `settings.json` itself lives; the switch only takes effect next start, never disturbing the current session.)_
+- **Keep data with the app**: turn it on under **Settings → Keep data with the app** — it drops a `QuickText.portable` marker next to `QuickText.exe` and **applies on the next restart** (the first portable start carries your settings and usage across, so you don't reconfigure). Settings, usage, backups, downloaded updates and the default library then live under `<exe folder>\Data\` instead of `%APPDATA%` / Documents. Reopen Settings before restarting to review or reverse the choice. The app must sit in a writable location (a USB stick, not `Program Files`); the **text library moves via Export / Import backup**. The installer uses the current user’s Run entry, and portable ZIPs use a Startup-folder shortcut. Administrator startup uses a local, per-user Task Scheduler task and may ask for same-account UAC consent. Use **Repair startup** after moving the executable. Leave it off for the installed layout above (the right choice when the data folder is a sync drive).<br>_(It has to be a marker file, not a plain setting — it decides where `settings.json` itself lives; the switch only takes effect next start, never disturbing the current session.)_
 
 ## Brand
 

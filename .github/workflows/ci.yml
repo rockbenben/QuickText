@@ -34,9 +34,9 @@ jobs:
       # Do NOT add --nologo here: the .NET 10 SDK doesn't claim that option yet, so it gets forwarded
       # verbatim to the test app and kills the run (exit 5) before a single test is seen.
       - name: Test (Core)
-        run: dotnet test --project tests/QuickText.Core.Tests -c Release --minimum-expected-tests 385
+        run: dotnet test --project tests/QuickText.Core.Tests -c Release --minimum-expected-tests 389
       - name: Test (App)
-        run: dotnet test --project tests/QuickText.App.Tests -c Release --minimum-expected-tests 15
+        run: dotnet test --project tests/QuickText.App.Tests -c Release --minimum-expected-tests 19
       - name: Build (App)
         run: dotnet build src/QuickText.App -c Release --nologo
       - name: Test package validation
@@ -63,10 +63,7 @@ jobs:
           Write-Host "smoke: exit=$($p.ExitCode) marker=$ok"
           if (-not $ok -or ($p.ExitCode -and $p.ExitCode -ne 0)) { exit 1 }
 
-  # One file, two jobs: `needs: test` is what makes a red tree unable to produce a release, and it
-  # costs nothing extra because the same run already did the testing. Splitting this into ci.yml +
-  # release.yml would lose that — `needs:` does not reach across workflow files.
-  release:
+  build-release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: windows-latest
@@ -74,7 +71,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     permissions:
-      contents: write        # creating the Release
+      contents: read
       id-token: write        # the attest step below: exchange an OIDC token to sign the provenance
       attestations: write
       artifact-metadata: write
@@ -98,6 +95,12 @@ jobs:
           if (-not $version) { throw 'No stable Inno Setup 6.x available' }
           choco install innosetup --version="$version" --allow-downgrade --no-progress -y
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Test installer startup cleanup
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler
+          ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler -AllUsers
       - name: Build and verify release packages
         id: package
         shell: pwsh
@@ -106,10 +109,58 @@ jobs:
         run: |
           if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected stable vX.Y.Z tag' }
           ./tools/release.ps1 -Version $env:RELEASE_TAG.Substring(1)
+      - name: Smoke installed application and uninstall
+        env:
+          INSTALLER: artifacts/release/QuickText-${{ github.ref_name }}-setup.exe
+        shell: pwsh
+        run: |
+          # Exercise the per-user installer in a fresh, non-elevated profile.
+          $stage = Join-Path ([Environment]::GetFolderPath('CommonDocuments')) ("QuickText-" + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $env:INSTALLER -Destination "$stage/setup.exe"
+          Copy-Item -LiteralPath tools/test-installed-release.ps1,tools/test-release-smoke.ps1 -Destination $stage
+          $expected = (Get-FileHash 'src/QuickText.App/bin/Release/publish/QuickText.exe').Hash
+          $name = 'wpf-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA!4') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            $group = Get-LocalGroup -SID 'S-1-5-32-545'
+            if ($user.SID -notin (Get-LocalGroupMember -Group $group).SID) { Add-LocalGroupMember -Group $group -Member $user }
+            icacls $stage /grant "*$($user.SID):(OI)(CI)RX"
+            if ($LASTEXITCODE) { throw 'Could not grant the test account read access' }
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $log = Join-Path $env:RUNNER_TEMP 'installer-smoke'
+            $arguments = '-NoProfile -NonInteractive -File "./test-installed-release.ps1" -Installer "./setup.exe" -ExpectedHash ' + $expected
+            $test = Start-Process (Get-Command pwsh).Source -Credential $credential -LoadUserProfile -WorkingDirectory $stage -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" -Wait -PassThru
+            Get-Content "$log.out","$log.err"
+            if ($test.ExitCode) { throw "Standard-user installer smoke exited $($test.ExitCode)" }
+          } finally { Remove-LocalUser -SID $user.SID }
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: artifacts/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: ${{ steps.package.outputs.files }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [build-release, verify-arm64]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: release-assets
       - name: Compose release body
         shell: pwsh
         run: |
@@ -163,7 +214,7 @@ jobs:
           draft: false
           make_latest: legacy
           fail_on_unmatched_files: true
-          files: ${{ steps.package.outputs.files }}
+          files: release-assets/*
           # Hand-written notes in docs/release-notes/<tag>.md are optional; GitHub generates
           # the changelog below whether or not that file exists.
           # Picking a package happens on the download page, not in the README, so the note has to
@@ -207,3 +258,47 @@ jobs:
       #
       # 首次收录也走流水线的 PR：上游还没有这个包的 manifest 时，它被当作「新包」，流水线会开
       # 那个 PR。但社区仓对新包有额外校验，第一次可能要人工跟一下。
+
+  verify-arm64:
+    needs: build-release
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: release-smoke
+      - name: Smoke both native ARM64 packages
+        shell: pwsh
+        working-directory: release-smoke
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected native ARM64 Windows' }
+          $checksums = Get-Content -LiteralPath SHA256SUMS.txt
+          foreach ($form in '', '-needs-dotnet10') {
+            $zip = "QuickText-$env:TAG-win-arm64$form.zip"
+            $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($checksums -cnotcontains "$hash  $zip") { throw "Checksum mismatch: $zip" }
+            $root = [IO.Directory]::CreateTempSubdirectory('wpf-smoke-').FullName
+            $app = Join-Path $root 'app'
+            Expand-Archive -LiteralPath $zip -DestinationPath $app
+            $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
+            $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
+            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle') }
+            New-Item -ItemType File -Path (Join-Path $app 'QuickText.portable') -Force | Out-Null
+            $process = Start-Process (Join-Path $app 'QuickText.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
+            if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
+            $marker = Join-Path $temp 'quicktext-smoke.txt'
+            if ($process.ExitCode -or -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'OK') {
+              throw "Smoke failed: $zip"
+            }
+          }

@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} sonuç</value></data>
   <data name="Settings.HotkeyHint"><value>Tıklayıp bir tuşa basın; sıradan tuşlar Ctrl / Alt / Shift / Win gerektirir, F1–F24 işlev tuşları tek başına kullanılabilir</value></data>
   <data name="Settings.HotkeyPrompt"><value>Tuşlara basın… (iptal için Esc)</value></data>
-  <data name="Settings.Portable"><value>Taşınabilir mod</value></data>
-  <data name="Settings.PortableHint"><value>Verileri uygulamanın yanındaki bir Data klasöründe tutar — USB belleğinizde taşınır, ana makinede iz bırakmaz. İşaretçi dosyasını sizin için oluşturur; yeniden başlatınca etkinleşir ve uygulamanın yazılabilir bir konumda olmasını gerektirir.</value></data>
-  <data name="Settings.PortableRestart"><value>Taşınabilir mod değiştirildi — uygulamak için yeniden başlatın. Metin kitaplığınızı Yedeği dışa/içe aktar ile taşıyın.</value></data>
+  <data name="Settings.Portable"><value>Verileri uygulamanın yanında sakla</value></data>
+  <data name="Settings.PortableHint"><value>Yeniden başlattıktan sonra ayarlar, kullanım geçmişi, yedekler ve varsayılan kitaplık uygulamanın yanındaki Data klasöründe saklanır. Uygulama klasörü yazılabilir olmalıdır.</value></data>
+  <data name="Settings.PortableRestart"><value>Sonraki açılış için veri konumu kaydedildi. Metin kitaplığını taşımak için yedeği dışa ve içe aktarın.</value></data>
   <data name="Settings.PortableFailed"><value>Uygulamanın yanına yazılamıyor (Program Files gibi salt okunur bir konumda olabilir). Taşınabilir mod, uygulamanın USB bellek gibi yazılabilir bir yerde olmasını gerektirir.</value></data>
   <data name="Settings.CheckUpdates"><value>Başlangıçta güncellemeleri denetle</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Açıldığında uygulama, başlangıçta bir kez GitHub'a bağlanarak daha yeni bir sürümü denetler ve yerel diske indirir. Çalışan programın yerini almaz; bu, uygulamanın tek ağ işlemidir.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Temizle</value></data>
   <data name="Search.Preview"><value>Önizlemeyi genişlet veya daralt (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Kaydedilmemiş değişiklikler</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Yenile</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Başlangıcı onar</value></data>
 </root>

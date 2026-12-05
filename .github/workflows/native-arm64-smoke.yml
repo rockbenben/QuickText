@@ -1,0 +1,88 @@
+name: Native ARM64 ZIP smoke
+'on':
+  push:
+    branches:
+    - codex/native-arm64-smoke-20261205
+permissions:
+  contents: read
+env:
+  TEST_VERSION_TAG: v1.5.1
+jobs:
+  build-release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+    - name: Install Inno Setup 6
+      shell: pwsh
+      run: |
+        $versions = choco search innosetup --exact --all-versions --limit-output
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        $version = $versions | ForEach-Object { if ($_ -match '^innosetup\|(6\.\d+\.\d+)$') { [version]$Matches[1] } } | Sort-Object -Descending | Select-Object -First 1
+        if (-not $version) { throw 'No stable Inno Setup 6.x available' }
+        choco install innosetup --version="$version" --allow-downgrade --no-progress -y
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    - name: Build and verify release packages
+      id: package
+      shell: pwsh
+      env:
+        RELEASE_TAG: v1.5.1
+      run: |
+        if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected stable vX.Y.Z tag' }
+        ./tools/release.ps1 -Version $env:RELEASE_TAG.Substring(1)
+    - uses: actions/upload-artifact@v7
+      with:
+        name: release-assets
+        path: ${{ steps.package.outputs.files }}
+        if-no-files-found: error
+        compression-level: 0
+  verify-arm64:
+    needs: build-release
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: v1.5.1
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+    - uses: actions/download-artifact@v8
+      with:
+        name: release-assets
+        path: release-smoke
+    - name: Smoke both native ARM64 packages
+      shell: pwsh
+      working-directory: release-smoke
+      run: |-
+        if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected native ARM64 Windows' }
+        $checksums = Get-Content -LiteralPath SHA256SUMS.txt
+        foreach ($form in '', '-needs-dotnet10') {
+          $zip = "QuickText-$env:TAG-win-arm64$form.zip"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($checksums -cnotcontains "$hash  $zip") { throw "Checksum mismatch: $zip" }
+          $root = [IO.Directory]::CreateTempSubdirectory('wpf-smoke-').FullName
+          $app = Join-Path $root 'app'
+          Expand-Archive -LiteralPath $zip -DestinationPath $app
+          $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
+          $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
+          $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle') }
+          New-Item -ItemType File -Path (Join-Path $app 'QuickText.portable') -Force | Out-Null
+          $process = Start-Process (Join-Path $app 'QuickText.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
+          $marker = Join-Path $temp 'quicktext-smoke.txt'
+          if ($process.ExitCode -or -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'OK') {
+            throw "Smoke failed: $zip"
+          }
+          Write-Host "PASS native ARM64 smoke: $zip (SHA256: $hash)"
+        }

@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>परिणाम: {0}</value></data>
   <data name="Settings.HotkeyHint"><value>क्लिक करें, फिर एक कुंजी दबाएँ; सामान्य कुंजियों को Ctrl / Alt / Shift / Win चाहिए, फ़ंक्शन कुंजियाँ F1–F24 अकेले उपयोग की जा सकती हैं</value></data>
   <data name="Settings.HotkeyPrompt"><value>कुंजियाँ दबाएँ… (रद्द करने के लिए Esc)</value></data>
-  <data name="Settings.Portable"><value>पोर्टेबल मोड</value></data>
-  <data name="Settings.PortableHint"><value>डेटा को ऐप के बगल में एक Data फ़ोल्डर में रखता है — USB स्टिक पर साथ चलता है, होस्ट पर कुछ नहीं छोड़ता। टॉगल आपके लिए मार्कर बनाता है; पुनरारंभ के बाद लागू होता है, और ऐप को लिखने योग्य स्थान पर होना चाहिए।</value></data>
-  <data name="Settings.PortableRestart"><value>पोर्टेबल मोड बदला गया — लागू करने के लिए पुनरारंभ करें। अपनी टेक्स्ट लाइब्रेरी को बैकअप निर्यात / आयात से स्थानांतरित करें।</value></data>
+  <data name="Settings.Portable"><value>डेटा ऐप के साथ रखें</value></data>
+  <data name="Settings.PortableHint"><value>दोबारा शुरू करने पर सेटिंग, उपयोग इतिहास, बैकअप और डिफ़ॉल्ट लाइब्रेरी ऐप के पास वाले Data फ़ोल्डर में रहेंगी। ऐप फ़ोल्डर में लिखने की अनुमति होनी चाहिए।</value></data>
+  <data name="Settings.PortableRestart"><value>अगली बार शुरू करने के लिए डेटा स्थान सहेजा गया। टेक्स्ट लाइब्रेरी ले जाने के लिए बैकअप निर्यात और आयात करें।</value></data>
   <data name="Settings.PortableFailed"><value>ऐप के बगल में लिख नहीं सकते (यह Program Files जैसे केवल-पढ़ने योग्य स्थान में हो सकता है)। पोर्टेबल मोड के लिए ऐप को लिखने योग्य स्थान पर होना चाहिए, जैसे USB स्टिक।</value></data>
   <data name="Settings.CheckUpdates"><value>शुरू होने पर अपडेट जाँचें</value></data>
   <data name="Settings.CheckUpdatesHint"><value>चालू होने पर ऐप स्टार्टअप पर एक बार GitHub से संपर्क करके नया संस्करण जाँचता और स्थानीय डिस्क पर डाउनलोड करता है। यह चल रहे प्रोग्राम को नहीं बदलता; ऐप का यह एकमात्र नेटवर्क कार्य है।</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>साफ़ करें</value></data>
   <data name="Search.Preview"><value>पूर्वावलोकन फैलाएँ या समेटें (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>बिना सहेजे बदलाव</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>रीफ़्रेश</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>स्टार्टअप ठीक करें</value></data>
 </root>

@@ -22,6 +22,7 @@ public partial class SearchPanel : Window
 {
     private IntPtr _target;
     private readonly DispatcherTimer _debounce;
+    private (string Text, int DataVersion)? _displayedQuery;
     private Category? _recents;     // synthetic "最近常用" rail item, if any
     private Category? _favorites;   // synthetic "收藏" rail item, if any
     private bool _pinned;           // keep panel open after sending (连发)
@@ -81,7 +82,7 @@ public partial class SearchPanel : Window
         Core.Localization.LocalizationService.Instance.PropertyChanged +=
             (_, _) => Dispatcher.Invoke(() => { WindowTheming.ApplyFlowDirection(this); ApplyMenuFlow(); });
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); Refresh(); };
+        _debounce.Tick += (_, _) => Refresh();
         SizeChanged += (_, _) => { NarrowMode = ActualWidth < NarrowWidth; CapPreview(); };
         // Hook only while the panel is on screen; hiding (or the process exit) tears it down.
         IsVisibleChanged += (_, _) => { if (IsVisible) HookForeground(); else UnhookForeground(); };
@@ -201,7 +202,7 @@ public partial class SearchPanel : Window
 
     private void HookForeground()
     {
-        if (_fgHook != IntPtr.Zero) return;
+        if (App.InSmoke || _fgHook != IntPtr.Zero) return;
         _fgProc = OnForegroundChanged;
         _fgHook = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_SYSTEM_FOREGROUND, NativeMethods.EVENT_SYSTEM_FOREGROUND,
@@ -216,8 +217,10 @@ public partial class SearchPanel : Window
 
     private void OnForegroundChanged(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thread, uint time)
     {
-        if (_settling) return;   // our own summon handoff bouncing, not the user leaving
-        HideIfForeignForeground(hwnd);
+        if (_settling || hook != _fgHook) return;
+        // Out-of-context events are queued. A previous foreground window may already
+        // have handed focus back to the panel by the time its notification arrives.
+        HideIfForeignForeground(NativeMethods.GetForegroundWindow());
     }
 
     /// <summary>Hide unless <paramref name="hwnd"/> is one of OUR windows (the panel, its context
@@ -240,6 +243,9 @@ public partial class SearchPanel : Window
         Query.Text = "";
         Refresh();
         PositionAndSize();
+        // Show can dispatch activation events before it returns, including on a reused HWND.
+        int summon = ++_summonId;
+        _settling = true;
         Show();
         // Grab the foreground reliably even when summoned via the tap hook (which, unlike a
         // RegisterHotKey WM_HOTKEY, gets no foreground grant from Windows). Without this the
@@ -248,8 +254,6 @@ public partial class SearchPanel : Window
         // undo — the handoff asynchronously, so the assertion has to be verified and repeated. It
         // also uses StealForeground (attach to the current foreground's thread), NOT
         // ForceForeground(self), which no-ops on our own thread and stays lock-refused.
-        _settling = true;
-        int summon = ++_summonId;
         App.BringToFront(this, () =>
         {
             // Hiding stops the guard, so a re-summon within one tick can leave the OLD guard to
@@ -262,7 +266,6 @@ public partial class SearchPanel : Window
         });
         Activate();
         Query.Focus();
-        PlayIntro();
     }
 
     // Compact auto-height until the user resizes; then a fixed remembered size.
@@ -394,7 +397,6 @@ public partial class SearchPanel : Window
     {
         Query.Clear();
         Query.Focus();
-        _debounce.Stop();
         Refresh();
     }
 
@@ -538,45 +540,40 @@ public partial class SearchPanel : Window
         Height = Math.Max(MinHeight, Height + e.VerticalChange);
     }
 
-    private void PlayIntro()
-    {
-        var root = (UIElement)Content;
-        var tt = new TranslateTransform(0, 8);
-        root.RenderTransform = tt;
-        root.Opacity = 0;
-        root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-        tt.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(160))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-    }
-
     private void OnQueryChanged(object sender, RoutedEventArgs e) { _debounce.Stop(); _debounce.Start(); }
 
     private bool Browsing => BrowseView.Visibility == Visibility.Visible;
+    private bool ResultsAreCurrent => _displayedQuery == (Query.Text, AppState.Current.DataVersion);
 
     // Empty query -> browse by category; typed query -> flat ranked search.
-    private void Refresh()
+    private bool Refresh()
     {
+        _debounce.Stop();
         if (string.IsNullOrWhiteSpace(Query.Text)) ShowBrowse();
-        else ShowSearch();
+        else
+        {
+            // Keep the keyboard hook thread responsive. Build completion retries this query.
+            if (!AppState.Current.Search.IsBuilt) return false;
+            ShowSearch();
+        }
+        _displayedQuery = (Query.Text, AppState.Current.DataVersion);
+        return true;
     }
 
-    /// <summary>Re-run the current query because the index finished building underneath it. Readers
-    /// only join an unfinished build for a bounded time (SearchIndex.ReaderJoinTimeout — the UI
-    /// thread carries the keyboard hooks and cannot be blocked longer), so a panel summoned during a
-    /// cold start can have shown "no results" from a half-built index. Only the typed case: browsing
-    /// reads AppState.Categories, which never went through the index.</summary>
+    /// <summary>Retry a typed query deferred during indexing. Browsing reads AppState.Categories
+    /// directly and keeps its current selection.</summary>
     internal void RefreshAfterIndexBuild()
     {
-        if (!string.IsNullOrWhiteSpace(Query.Text)) ShowSearch();
+        if (!string.IsNullOrWhiteSpace(Query.Text) && !ResultsAreCurrent) Refresh();
     }
 
     private void ShowBrowse()
     {
         var loc = LocalizationService.Instance;
         HighlightQuery = "";
+        Results.ItemsSource = null;
         var cats = AppState.Current.Categories;
-        if (cats.Count == 0 || cats.Sum(c => c.Snippets.Count) == 0)
+        if (!cats.Any(c => c.Snippets.Count != 0))
         {
             BrowseView.Visibility = Visibility.Collapsed;
             Results.Visibility = Visibility.Collapsed;
@@ -608,9 +605,10 @@ public partial class SearchPanel : Window
         if (_favorites != null) railItems.Add(_favorites);
         railItems.AddRange(cats);
 
+        var selected = ResolveLastCategory(railItems) ?? railItems[0];
         CategoryRail.ItemsSource = railItems;
-        CategoryRail.SelectedItem = ResolveLastCategory(railItems) ?? railItems[0];
-        PopulateBrowseList();
+        if (ReferenceEquals(CategoryRail.SelectedItem, selected)) PopulateBrowseList();
+        else CategoryRail.SelectedItem = selected;   // SelectionChanged populates the rows.
         SetHints(hasRows: BrowseList.Items.Count > 0, canCreate: false);
     }
 
@@ -744,37 +742,25 @@ public partial class SearchPanel : Window
         CountText.Text = hits.Count == 0 ? "" : string.Format(LocalizationService.Instance["Search.Count.Browse"], hits.Count);
     }
 
-    /// <summary>Split "@分类 关键词" into (category, keywords); no @-prefix → (null, query).</summary>
+    /// <summary>Only a known category scopes the query. Preserve literal @-text for both search
+    /// and snippet creation when the token is an email address or a handle.</summary>
     private static (string? Category, string Keywords) ParseQuery(string raw)
     {
         var q = raw.TrimStart();
         if (!q.StartsWith('@') || q.Length < 2) return (null, raw);
-        int sp = q.IndexOfAny(new[] { ' ', '\t', '　' });
-        return sp < 0
-            ? (q[1..], "")                       // "@模板" — browse the whole category
-            : (q[1..sp], q[(sp + 1)..]);         // "@模板 会议" — search within it
+        int sp = q.AsSpan().IndexOfAny(' ', '\t', '　');
+        var category = sp < 0 ? q[1..] : q[1..sp];
+        if (!AppState.Current.Search.HasCategory(category)) return (null, raw);
+        return (category, sp < 0 ? "" : q[(sp + 1)..]);
     }
 
     private void ShowSearch()
     {
-        // The index builds on a background thread (see SearchIndex.Build) and its readers join that
-        // build. Joining from HERE would block the UI thread — the same thread the two keyboard
-        // hooks are dispatched on — and past 300ms Windows drops those hooks for the session. On a
-        // cold start the user can out-run the build, so leave the current view alone; App's
-        // BuildCompleted handler calls RefreshAfterIndexBuild the moment there is something to find.
-        if (!AppState.Current.Search.IsBuilt) return;
-
         var loc = LocalizationService.Instance;
         BrowseView.Visibility = Visibility.Collapsed;
         HintCat.Visibility = Visibility.Collapsed;
 
         var (category, keywords) = ParseQuery(Query.Text);
-        if (category != null && !AppState.Current.Search.HasCategory(category))
-        {
-            // Not a category — the user is searching for literal @-text (an email, a handle).
-            category = null;
-            keywords = Query.Text;
-        }
         HighlightQuery = keywords;
 
         var hits = AppState.Current.Search.Search(keywords, category: category);
@@ -835,21 +821,16 @@ public partial class SearchPanel : Window
     private void CreateNew()
     {
         var (scoped, keywords) = ParseQuery(Query.Text);
-        string text;
+        string text = keywords.Trim();
         string? catHint;
-        // Decide "is this a category directive" with the SAME test the search uses (HasCategory), so
-        // the empty-state button preview and the created body can't diverge. Home only when the token
-        // is ALSO an exact category name (the Manager homes by exact ordinal match); HasCategory is
-        // fuzzy (prefix/substring), so a partial "@Wor" strips the body but falls to current/first.
-        if (scoped != null && AppState.Current.Search.HasCategory(scoped))
+        // A partial scope can match several categories. Only an exact name selects the destination.
+        if (scoped != null)
         {
-            text = keywords.Trim();
             var home = AppState.Current.Categories.FirstOrDefault(c => string.Equals(c.Name, scoped, StringComparison.OrdinalIgnoreCase));
             catHint = home?.Name;
         }
         else
         {
-            text = Query.Text.Trim();
             // The real category being browsed (if any) becomes the snippet's home; else the Manager
             // picks its current/first. Pass the NAME as a hint — the Manager resolves it against its
             // own model.
@@ -911,8 +892,18 @@ public partial class SearchPanel : Window
             return;
         }
 
-        // Alt+1..9 → instantly send the Nth visible snippet.
-        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && key >= Key.D1 && key <= Key.D9)
+        bool quickSend = (Keyboard.Modifiers & ModifierKeys.Alt) != 0 && key >= Key.D1 && key <= Key.D9;
+        bool targetsRow = quickSend || key is Key.Enter or Key.Down or Key.Up or Key.Left or Key.Right
+            || ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && key is Key.D or Key.E);
+        // A shortcut can arrive before the debounce tick or after a library reload. Keep a
+        // user's selection when the rows are current, and never act on a previous query's row.
+        if (targetsRow && !ResultsAreCurrent && !Refresh())
+        {
+            e.Handled = key is not (Key.Left or Key.Right);
+            base.OnPreviewKeyDown(e);
+            return;
+        }
+        if (quickSend)
         {
             QuickSend(key - Key.D1);
             e.Handled = true;
@@ -950,7 +941,7 @@ public partial class SearchPanel : Window
         int idx = ActiveList.SelectedIndex;
         AppState.Current.ToggleFavorite(hit.Snippet.Id);
         // Rebuild rows so the star updates; keep the caret on the same row.
-        if (Browsing) PopulateBrowseList(); else ShowSearch();
+        if (Browsing) PopulateBrowseList(); else Refresh();
         if (idx >= 0 && idx < ActiveList.Items.Count) ActiveList.SelectedIndex = idx;
     }
 
@@ -961,7 +952,16 @@ public partial class SearchPanel : Window
         Output();
     }
 
-    private void OnResultsDoubleClick(object sender, MouseButtonEventArgs e) => Output();
+    private void OnResultsDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || AppState.Current.Settings.ClickToSend) return;
+        if (sender != ActiveList || e.OriginalSource is not DependencyObject source
+            || ItemsControl.ContainerFromElement(ActiveList, source) is not ListBoxItem row) return;
+
+        row.IsSelected = true;
+        e.Handled = true;
+        Output();
+    }
 
     // ---------- row context menu ----------
     private void OnRowRightClick(object sender, MouseButtonEventArgs e)

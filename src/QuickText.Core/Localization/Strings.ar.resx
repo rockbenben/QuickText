@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} نتيجة</value></data>
   <data name="Settings.HotkeyHint"><value>انقر، ثم اضغط مفتاحًا؛ تحتاج المفاتيح العادية إلى Ctrl / Alt / Shift / Win، أما مفاتيح الوظائف F1–F24 فيمكن استخدامها بمفردها</value></data>
   <data name="Settings.HotkeyPrompt"><value>اضغط المفاتيح… (Esc للإلغاء)</value></data>
-  <data name="Settings.Portable"><value>الوضع المحمول</value></data>
-  <data name="Settings.PortableHint"><value>يحفظ البيانات في مجلد Data بجوار التطبيق — ينتقل على ذاكرة USB ولا يترك شيئًا على الجهاز المضيف. ينشئ المفتاح العلامة نيابةً عنك؛ يسري بعد إعادة التشغيل، ويتطلب وجود التطبيق في مكان قابل للكتابة.</value></data>
-  <data name="Settings.PortableRestart"><value>تم تبديل الوضع المحمول — أعد التشغيل للتطبيق. انقل مكتبة نصوصك عبر تصدير / استيراد نسخة احتياطية.</value></data>
+  <data name="Settings.Portable"><value>حفظ البيانات بجوار التطبيق</value></data>
+  <data name="Settings.PortableHint"><value>بعد إعادة التشغيل، تُحفظ الإعدادات وسجل الاستخدام والنسخ الاحتياطية والمكتبة الافتراضية في مجلد Data بجوار التطبيق. يجب أن يكون المجلد قابلاً للكتابة.</value></data>
+  <data name="Settings.PortableRestart"><value>تم حفظ موقع البيانات للتشغيل التالي. استخدم تصدير النسخة الاحتياطية واستيرادها لنقل مكتبة النصوص.</value></data>
   <data name="Settings.PortableFailed"><value>تعذّرت الكتابة بجوار التطبيق (قد يكون في موقع للقراءة فقط مثل Program Files). يتطلب الوضع المحمول وجود التطبيق في مكان قابل للكتابة، مثل ذاكرة USB.</value></data>
   <data name="Settings.CheckUpdates"><value>التحقق من التحديثات عند بدء التشغيل</value></data>
   <data name="Settings.CheckUpdatesHint"><value>عند التفعيل، يتصل التطبيق بـ GitHub مرة واحدة عند بدء التشغيل للتحقق من إصدار أحدث وتنزيله إلى القرص المحلي. لا يستبدل البرنامج قيد التشغيل؛ هذا هو اتصال الشبكة الوحيد للتطبيق.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>مسح</value></data>
   <data name="Search.Preview"><value>توسيع المعاينة أو طيها (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>تغييرات غير محفوظة</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>تحديث</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>إصلاح بدء التشغيل</value></data>
 </root>

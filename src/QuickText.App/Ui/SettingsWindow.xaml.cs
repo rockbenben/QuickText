@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,9 @@ public partial class SettingsWindow : Window
         Languages.Prepend(new LangItem("", LocalizationService.Instance["Settings.FollowSystem"])).ToArray();
 
     private bool _saving;
+    private readonly Func<Interop.Autostart.State?> _readStartup;
+    private readonly Func<bool, bool, bool, Task<StartupResult>> _changeStartup;
+    private int _startupReadVersion;
     private bool _closeApproved;
     private bool _closePromptOpen;
     private FormState? _savedForm;
@@ -68,8 +72,14 @@ public partial class SettingsWindow : Window
     private string _placement = "window";
     private string _theme = ThemeService.Dark;
 
-    public SettingsWindow()
+    public SettingsWindow() : this(App.InSmoke ? () => null : Interop.Autostart.TryReadState,
+        Interop.Autostart.ApplyAsync) { }
+
+    internal SettingsWindow(Func<Interop.Autostart.State?> readStartup,
+        Func<bool, bool, bool, Task<StartupResult>> changeStartup)
     {
+        _readStartup = readStartup;
+        _changeStartup = changeStartup;
         InitializeComponent();
         // A screen reader's Invoke action starts the same capture as clicking the box.
         HotkeyBox.InvokeRequested += (_, _) => BeginCapture(HotkeyBox);
@@ -101,11 +111,10 @@ public partial class SettingsWindow : Window
         RestoreClipboard.IsChecked = s.RestoreClipboard;
         AutoSend.IsChecked = s.AutoSend;
         ClickToSend.IsChecked = s.ClickToSend;
-        var (autostart, elevated) = QuickText.App.Interop.Autostart.CurrentState();
-        Autostart.IsChecked = autostart;
-        AutostartElevated.IsChecked = elevated;   // enabled state and hint follow the parent by binding
+        ShowStartupState(null);
         CheckUpdates.IsChecked = s.CheckUpdates;
-        PortableMode.IsChecked = Core.AppPaths.IsPortable;   // Click-wired, so this set won't fire the handler
+        // The marker controls the next launch. Data paths stay pinned for this session.
+        PortableMode.IsChecked = Core.AppPaths.IsPortableAt(Core.AppPaths.ExeDir);
         VersionText.Text = LocalizationService.Instance["App.Name"] + " v" +
             (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0");
         Title = $"{LocalizationService.Instance["App.Name"]} - {LocalizationService.Instance["Tray.Settings"]}";
@@ -129,9 +138,14 @@ public partial class SettingsWindow : Window
         // strictly paired via _suspended: we resume iff THIS window actually suspended, so a
         // window constructed-but-never-shown (no OnSourceInitialized) can neither strand the
         // count nor spuriously decrement it.
-        Closed += (_, _) => { if (_suspended) (Application.Current as App)?.ResumeSummonTriggers(); };
+        Closed += (_, _) =>
+        {
+            ++_startupReadVersion;
+            if (_suspended) (Application.Current as App)?.ResumeSummonTriggers();
+        };
         Closing += OnClosing;
         _savedForm = CurrentForm();
+        if (!App.InSmoke) _ = RefreshStartupStateAsync();
     }
 
     /// <summary>A settings change is not applied until Save (except the live theme preview), so a
@@ -189,10 +203,87 @@ public partial class SettingsWindow : Window
         if (sender is RadioButton rb) _clipboardOnly = (string?)rb.Tag == "clip";
     }
 
-    /// <summary>Turning "start with Windows" off also drops the elevated choice: the sub-row and its
-    /// hint are bound to the parent, so they disappear while a tick left on them would come back to
-    /// life the moment the parent is re-ticked. Wired to Click (user interaction only), so the
-    /// constructor's OS-derived IsChecked doesn't fire it.</summary>
+    internal async Task RefreshStartupStateAsync()
+    {
+        if (_saving) return;
+        int version = ++_startupReadVersion;
+        bool preserveDraft = HasStartupDraft;
+        ShowStartupState(null, preserveDraft);
+        StartupRefresh.IsEnabled = false;
+        var status = await Task.Run(_readStartup);
+        if (version != _startupReadVersion) return;
+        ShowStartupState(status, preserveDraft);
+        StartupRefresh.IsEnabled = true;
+    }
+
+    private bool HasStartupDraft
+    {
+        get
+        {
+            bool enabled = Autostart.IsChecked == true;
+            bool elevated = enabled && AutostartElevated.IsChecked == true;
+            return _savedForm is { } baseline &&
+                (enabled != baseline.Autostart || elevated != baseline.AutostartElevated);
+        }
+    }
+
+    internal void ShowStartupState(Interop.Autostart.State? status, bool preserveDraft = false)
+    {
+        if (!preserveDraft)
+        {
+            Autostart.IsChecked = status?.Enabled == true;
+            AutostartElevated.IsChecked = status?.Elevated == true;
+        }
+        Autostart.IsEnabled = status is not null;
+        StartupRepair.Visibility = status is { NeedsRepair: true } ? Visibility.Visible : Visibility.Collapsed;
+        StartupRefresh.Visibility = status is null ? Visibility.Visible : Visibility.Collapsed;
+        // Keep the last confirmed baseline while a draft is waiting for a successful readback.
+        if (_savedForm is { } previous && (status is not null || !preserveDraft))
+            _savedForm = previous with { Autostart = status?.Enabled == true, AutostartElevated = status?.Elevated == true };
+        StartupRepair.IsEnabled = CanRepairStartup();
+        SaveButton.IsEnabled = Autostart.IsEnabled || !HasStartupDraft;
+    }
+
+    private async void OnRefreshStartup(object sender, RoutedEventArgs e)
+    {
+        if (StartupRefresh.IsEnabled && StartupRefresh.Visibility == Visibility.Visible)
+            await RefreshStartupStateAsync();
+    }
+
+    // Repair reapplies the existing system mode. Save applies changes to the form.
+    private bool CanRepairStartup() => !_saving && Autostart.IsEnabled &&
+        StartupRepair.Visibility == Visibility.Visible && _savedForm is { Autostart: true } observed &&
+        Autostart.IsChecked == true && (AutostartElevated.IsChecked == true) == observed.AutostartElevated;
+
+    private void OnStartupSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (StartupRepair is not null) StartupRepair.IsEnabled = CanRepairStartup();
+    }
+
+    private async void OnRepairStartup(object sender, RoutedEventArgs e)
+    {
+        if (!CanRepairStartup()) return;
+        _saving = true;
+        StartupRepair.IsEnabled = Autostart.IsEnabled = StartupRefresh.IsEnabled = SaveButton.IsEnabled = false;
+        try
+        {
+            var result = await _changeStartup(true, AutostartElevated.IsChecked == true, true);
+            if (result.Outcome is StartupOutcome.Failed or StartupOutcome.Uncertain)
+            {
+                if (result.Detail is { } detail) QuickText.Core.Log.Error("repair startup", new IOException(detail));
+                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartFailed"));
+            }
+        }
+        finally
+        {
+            _saving = false;
+            StartupRefresh.IsEnabled = SaveButton.IsEnabled = true;
+            StartupRepair.IsEnabled = CanRepairStartup();
+        }
+        await RefreshStartupStateAsync();
+    }
+
+    // Only a user click on the parent clears the nested choice. Reading Windows state fills both.
     private void OnAutostartChecked(object sender, RoutedEventArgs e)
     {
         if (Autostart.IsChecked != true) AutostartElevated.IsChecked = false;
@@ -279,6 +370,7 @@ public partial class SettingsWindow : Window
     {
         GeneralTab.IsSelected = true;
         UpdateLayout();
+        Autostart.IsEnabled = true;
         Autostart.IsChecked = true;      // reveals the sub-row and its hint, and enables both
         AutostartElevated.IsChecked = true;
         // The group is the last thing in the body, so in the longer languages it falls below the
@@ -481,7 +573,7 @@ public partial class SettingsWindow : Window
         bool enable = PortableMode.IsChecked == true;
         if (!Core.AppPaths.SetPortable(enable))
         {
-            PortableMode.IsChecked = !enable;   // exe folder not writable — undo the visual toggle
+            PortableMode.IsChecked = Core.AppPaths.IsPortableAt(Core.AppPaths.ExeDir);
             AppDialog.Alert(this, loc["App.Name"], loc["Settings.PortableFailed"]);
             return;
         }
@@ -604,7 +696,7 @@ public partial class SettingsWindow : Window
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
-        if (_saving || _importing) return;
+        if (_saving || _importing || (HasStartupDraft && !Autostart.IsEnabled)) return;
         _saving = true;
         SaveButton.IsEnabled = false;
         try
@@ -634,31 +726,29 @@ public partial class SettingsWindow : Window
             s.Autostart = Autostart.IsChecked == true;
             s.AutostartElevated = s.Autostart && AutostartElevated.IsChecked == true;
             s.CheckUpdates = CheckUpdates.IsChecked == true;
-            if (s.AutostartElevated && !ElevationPolicy.CanRegister(Environment.ProcessPath ?? ""))
+            if (HasStartupDraft)
             {
-                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartElevatedHint"));
-                _saving = false;
-                SaveButton.IsEnabled = true;
-                return;
+                ++_startupReadVersion;
+                var result = !s.AutostartElevated || ElevatedStartup.IsAdministratorAccount()
+                    ? await _changeStartup(s.Autostart, s.AutostartElevated, false)
+                    : new StartupResult(StartupOutcome.Failed, Failure: StartupFailure.AccountMismatch);
+                if (result.Outcome is not (StartupOutcome.Applied or StartupOutcome.Unchanged))
+                {
+                    if (result.Outcome != StartupOutcome.Cancelled)
+                    {
+                        if (result.Detail is { } detail) QuickText.Core.Log.Error("startup settings", new IOException(detail));
+                        AppDialog.Alert(this, L("App.Name"), L(result.Failure == StartupFailure.AccountMismatch
+                            ? "Settings.AutostartElevatedHint" : "Settings.AutostartFailed"));
+                    }
+                    var observed = await Task.Run(_readStartup);
+                    s.Autostart = observed?.Enabled ?? AppState.Current.Settings.Autostart;
+                    s.AutostartElevated = observed?.Elevated ?? AppState.Current.Settings.AutostartElevated;
+                }
             }
-
-            // Apply autostart BEFORE persisting: enabling the elevated mode may show a UAC prompt.
-            // A declined prompt is not an error, but nothing changed — so neither settings.json
-            // nor the two checkboxes may claim a mode that isn't live. Re-read the real state from
-            // the OS instead; the next open does the same, so this can't drift.
-            var autostartRes = await QuickText.App.Interop.Autostart.ApplyAsync(s.Autostart, s.AutostartElevated);
-            // A declined UAC prompt is not worth a dialog, and a real failure gets one localized
-            // sentence rather than .NET text in 17 wrong languages (the reason goes to the log).
-            if (autostartRes.Outcome == QuickText.App.Interop.StartupOutcome.Failed)
-                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartFailed"));
-            if (autostartRes.Outcome != QuickText.App.Interop.StartupOutcome.Applied &&
-                autostartRes.Outcome != QuickText.App.Interop.StartupOutcome.Unchanged)
+            else
             {
-                var (realOn, realElevated) = QuickText.App.Interop.Autostart.CurrentState();
-                Autostart.IsChecked = realOn;
-                AutostartElevated.IsChecked = realElevated;
-                s.Autostart = realOn;
-                s.AutostartElevated = realElevated;
+                s.Autostart = AppState.Current.Settings.Autostart;
+                s.AutostartElevated = AppState.Current.Settings.AutostartElevated;
             }
 
             await AppState.Current.SaveSettingsAsync(s);

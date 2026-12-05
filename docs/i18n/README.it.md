@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Compatto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Compatto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+L’aggiornamento mantiene l’installazione per l’utente corrente o per tutti gli utenti. [Come rimuovere la vecchia copia se sono installate sia la 1.5.0 sia la 1.5.1 (in inglese)](../duplicate-install.md#english)
+
+La disinstallazione conserva i tuoi dati e rimuove le voci di avvio di QuickText che puntano a questa copia. Nei profili degli utenti disconnessi potrebbe essere necessario rimuoverle manualmente.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 L'eseguibile non è firmato con codice, quindi al primo avvio Windows SmartScreen mostrerà un avviso: fai clic su **Maggiori informazioni → Esegui comunque**.
@@ -53,12 +57,12 @@ Ovunque tu **digiti la stessa cosa più e più volte su Windows**. Vive nella ba
 
 In **qualsiasi punto in cui puoi digitare** — poniamo che ti serva la tua email in una casella di chat:
 
-1. **Richiama** — premi `Ctrl+Shift+8`; il pannello appare sopra la finestra attiva.
+1. **Richiama** — premi `Ctrl+Shift+8`; il pannello appare sopra la finestra attiva. Rilascia i tasti e premi di nuovo la combinazione per nascondere il pannello.
 2. **Cerca** — digita qualche lettera; le corrispondenze vengono evidenziate. Cerca nel nome, nel pinyin (completo + iniziali), nell'abbreviazione e nel corpo.
 3. **Invio** — l'email viene incollata **esattamente dove si trovava il cursore**. Fatto.
 
 > Non digitare nulla per sfogliare per categoria, con `Recenti` / `Preferiti` fissati in alto; quelli che usi di più **salgono automaticamente** in cima.
-> `↑↓` per spostarti · `←→` per cambiare categoria · `Alt+1–9` per la scelta rapida · doppio clic per inviare · `Esc` per chiudere.
+> `↑↓` per spostarti · `←→` per cambiare categoria · `Alt+1–9` per la scelta rapida · doppio clic su un frammento per inviarlo · `Esc` per chiudere.
 
 ## Tre modi per raggiungerlo — scegli quello che fa per te
 
@@ -98,7 +102,7 @@ Fai doppio clic su **`QuickText.exe`**; vive nella **barra delle applicazioni** 
 
 - **Barra delle applicazioni → Apri Gestore** — l'editor completo: categorie e snippet a sinistra, editor a destra. Aggiungi/rinomina/elimina categorie (con un'etichetta a **7 colori**), modifica gli snippet (nome, abbreviazione, corpo, immagine). Trascina per riordinare o spostare tra categorie; `Ctrl+Z` annulla un'eliminazione.
 - **Barra delle applicazioni → Nuovo dagli appunti** — crea un nuovo snippet dal contenuto attuale degli appunti e lo apre nel Gestore per completarlo (premi **Salva** per scriverlo su disco; chiudendo il Gestore ti verrà chiesto se salvare o scartare).
-- **Crea nel pannello** — digita il testo nella casella di ricerca e premi `Ctrl+N` per salvarlo come nuovo snippet (quel testo diventa il corpo; `@categoria …` lo archivia in quella categoria) e passare al Gestore per completarlo (`Ctrl+E` modifica quello selezionato).
+- **Crea nel pannello** — digita il testo nella casella di ricerca e premi `Ctrl+N` per salvarlo come nuovo snippet (quel testo diventa il corpo; `@categoria …` lo archivia in quella categoria, anche se è vuota) e passare al Gestore per completarlo (`Ctrl+E` modifica quello selezionato).
 
 > **Testo lungo / codice**: il pulsante `⤢` sopra il corpo lo apre in un editor quasi a schermo intero (oppure premi `Ctrl+Shift+Enter` nel corpo); `Esc` o «Fatto» termina la modifica; se hai cambiato qualcosa, chiede prima se salvare o scartare. Con «Abilita segnaposto {variabile}» spuntato, i token vengono **colorati in base al tipo** — le variabili in ciano, i token automatici come `{date}` in ambra, `{snippet:x}` in viola, `{cursor}` in ciano tratteggiato — mentre un nome di snippet scritto male, un formato di data non valido o una parentesi graffa non chiusa ricevono una **sottolineatura ondulata rossa** su cui puoi passare il mouse per vedere il motivo. Tutto questo viene incollato **alla lettera** all'invio, cosa che prima si scopriva solo dopo aver incollato la cosa sbagliata. Passando il mouse su un token di data se ne vede anche un'anteprima del valore risolto. Per il codice, lascia la casella non spuntata: l'evidenziazione è allora completamente disattivata, così un corpo pieno di `{}` resta silenzioso, e la barra di stato si limita a indicare quanti token verranno emessi così come sono. Incluso anche: **Invio mantiene l'indentazione** e **`Tab` indenta un'intera selezione multiriga**.
 >
@@ -164,7 +168,7 @@ Scegli una categoria nella barra laterale. Le modifiche non salvate vengono cons
 | -------------------------------------------- | ------------------------------------------------------------ |
 | Richiama / chiudi pannello                   | `Ctrl+Shift+8` (configurabile) / `Esc`                       |
 | Seleziona / cambia categoria / scelta rapida | `↑↓` / `←→` / `Alt+1–9`                                      |
-| Invia                                        | `Enter` o doppio clic (singolo clic opzionale)               |
+| Invia                                        | `Enter` o doppio clic su un frammento (singolo clic opzionale)               |
 | Aggiungi / rimuovi dai preferiti             | `Ctrl+D`                                                     |
 | Crea / modifica nel pannello                 | `Ctrl+N` / `Ctrl+E`                                          |
 | Anteprima: espandi / comprim                 | `Ctrl+Space` (quando è presente un’anteprima)                |
@@ -202,7 +206,7 @@ Cartella dati (predefinita `Documents\QuickText`, modificabile nelle Impostazion
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Scritture atomiche** (`*.tmp` → `File.Replace`) così una sincronizzazione non legge mai un file scritto a metà; ricaricamento a caldo con `FileSystemWatcher` (raggruppato), con protezione dalle proprie scritture.
 - Lo stato locale del computer resta **fuori dalla cartella di sincronizzazione**: le impostazioni in `%APPDATA%\QuickText\settings.json`, i conteggi d'uso / preferiti in `%APPDATA%\QuickText\usage.stats` (cambiano a ogni invio ed entrerebbero in conflitto tra computer), i backup automatici giornalieri in `%APPDATA%\QuickText\backups\`.
-- **Modalità portatile** (senza tracce / USB): attivala in **Impostazioni → Dati → Modalità portatile** — inserisce un marcatore `QuickText.portable` accanto a `QuickText.exe` e **si applica al riavvio successivo** (il primo avvio portatile porta con sé le tue impostazioni e i dati d'uso, così non devi riconfigurare). Impostazioni, dati d'uso, backup e la libreria predefinita vivono quindi sotto `<cartella exe>\Data\` invece di `%APPDATA%` / Documenti, e "avvio con Windows" usa un collegamento nella cartella Esecuzione automatica anziché il registro — così l'intero strumento viaggia su una chiavetta e non lascia nulla sull'host. L'app deve trovarsi in una posizione scrivibile (una chiavetta USB, non `Program Files`); la **libreria di testo si sposta tramite Esporta / Importa backup**. L'avvio con Windows è tracciato per modalità, quindi rimetti la spunta nella nuova modalità dopo il passaggio se lo desideri. L’unica eccezione alla promessa di non lasciare nulla è **"avvia come amministratore all’accesso"**: l’attività di accesso resta nella Pianificazione attività di quel computer, anche in modalità portatile. Lascialo disattivato per il layout installato descritto sopra (la scelta giusta quando la cartella dati è un'unità di sincronizzazione).<br>_(Deve trattarsi di un file marcatore, non di una semplice impostazione — decide dove risiede lo stesso `settings.json`; l'interruttore ha effetto solo al prossimo avvio, senza mai disturbare la sessione corrente.)_
+- **Salva i dati accanto all’app** — **Impostazioni → Salva i dati accanto all’app** — inserisce un marcatore `QuickText.portable` accanto a `QuickText.exe` e **si applica al riavvio successivo** (il primo avvio portatile porta con sé le tue impostazioni e i dati d'uso, così non devi riconfigurare). Impostazioni, dati d'uso, backup e la libreria predefinita vivono quindi sotto `<cartella exe>\Data\`. La versione installata usa la voce Run dell’utente corrente e lo ZIP portatile usa un collegamento nella cartella Esecuzione automatica. L’avvio come amministratore usa un’attività di accesso locale dello stesso account. Dopo uno spostamento, ripara l’avvio dalle impostazioni.
 
 ## Marchio
 

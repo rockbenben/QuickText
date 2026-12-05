@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} matches</value></data>
   <data name="Settings.HotkeyHint"><value>Click, then press a key; ordinary keys need Ctrl / Alt / Shift / Win, function keys F1–F24 can be used alone</value></data>
   <data name="Settings.HotkeyPrompt"><value>Press keys… (Esc to cancel)</value></data>
-  <data name="Settings.Portable"><value>Portable mode</value></data>
-  <data name="Settings.PortableHint"><value>Keeps data in a Data folder next to the app — travels on a USB stick, leaves nothing on the host. The toggle creates the marker for you; takes effect after a restart, and needs the app in a writable location.</value></data>
-  <data name="Settings.PortableRestart"><value>Portable mode switched — restart to apply. Move your text library with Export / Import backup.</value></data>
+  <data name="Settings.Portable"><value>Keep data with the app</value></data>
+  <data name="Settings.PortableHint"><value>After restart, settings, usage history, backups, and the default library live in the Data folder next to the app. The app folder must be writable.</value></data>
+  <data name="Settings.PortableRestart"><value>Data location saved for the next launch. Use Export / Import backup to move your text library.</value></data>
   <data name="Settings.PortableFailed"><value>Can't write next to the app (it may be in a read-only location like Program Files). Portable mode needs the app in a writable place, such as a USB stick.</value></data>
   <data name="Settings.CheckUpdates"><value>Check for updates on startup</value></data>
   <data name="Settings.CheckUpdatesHint"><value>When on, the app contacts GitHub once at startup to check for and download a newer build to local disk. It never replaces the running program; this is the app's only network access.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Clear</value></data>
   <data name="Search.Preview"><value>Expand or collapse preview (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Unsaved changes</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Repair startup</value></data>
 </root>

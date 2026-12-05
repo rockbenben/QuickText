@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} hasil</value></data>
   <data name="Settings.HotkeyHint"><value>Klik, lalu tekan tombol; tombol biasa perlu Ctrl / Alt / Shift / Win, tombol fungsi F1–F24 bisa dipakai sendiri</value></data>
   <data name="Settings.HotkeyPrompt"><value>Tekan tombol… (Esc untuk batal)</value></data>
-  <data name="Settings.Portable"><value>Mode portabel</value></data>
-  <data name="Settings.PortableHint"><value>Menyimpan data di folder Data di samping aplikasi — bisa dibawa di USB, tak meninggalkan apa pun di host. Sakelar ini membuat penanda untuk Anda; berlaku setelah mulai ulang, dan butuh aplikasi di lokasi yang bisa ditulis.</value></data>
-  <data name="Settings.PortableRestart"><value>Mode portabel diubah — mulai ulang untuk menerapkan. Pindahkan pustaka teks Anda dengan Ekspor / Impor cadangan.</value></data>
+  <data name="Settings.Portable"><value>Simpan data di samping aplikasi</value></data>
+  <data name="Settings.PortableHint"><value>Setelah mulai ulang, pengaturan, riwayat penggunaan, cadangan, dan pustaka bawaan disimpan di folder Data di samping aplikasi. Folder aplikasi harus dapat ditulis.</value></data>
+  <data name="Settings.PortableRestart"><value>Lokasi data untuk peluncuran berikutnya telah disimpan. Ekspor lalu impor cadangan untuk memindahkan pustaka teks.</value></data>
   <data name="Settings.PortableFailed"><value>Tidak bisa menulis di samping aplikasi (mungkin di lokasi baca-saja seperti Program Files). Mode portabel butuh aplikasi di tempat yang bisa ditulis, seperti USB.</value></data>
   <data name="Settings.CheckUpdates"><value>Periksa pembaruan saat mulai</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Saat aktif, aplikasi menghubungi GitHub sekali saat mulai untuk memeriksa dan mengunduh versi yang lebih baru ke disk lokal. Aplikasi tidak mengganti program yang sedang berjalan; ini satu-satunya akses jaringan aplikasi.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Hapus</value></data>
   <data name="Search.Preview"><value>Perluas atau ciutkan pratinjau (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Perubahan belum disimpan</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Segarkan</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Perbaiki startup</value></data>
 </root>

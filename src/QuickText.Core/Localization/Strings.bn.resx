@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0}টি ফলাফল</value></data>
   <data name="Settings.HotkeyHint"><value>ক্লিক করে একটি কী চাপুন; সাধারণ কী-এর জন্য Ctrl / Alt / Shift / Win দরকার, ফাংশন কী F1–F24 একা ব্যবহার করা যায়</value></data>
   <data name="Settings.HotkeyPrompt"><value>কী চাপুন… (বাতিলে Esc)</value></data>
-  <data name="Settings.Portable"><value>পোর্টেবল মোড</value></data>
-  <data name="Settings.PortableHint"><value>অ্যাপের পাশে একটি Data ফোল্ডারে ডেটা রাখে — USB স্টিকে বহনযোগ্য, হোস্টে কিছু রাখে না। টগলটি আপনার জন্য মার্কার তৈরি করে; পুনরায় চালু করার পর কার্যকর হয়, এবং অ্যাপটি লেখার-যোগ্য স্থানে থাকা দরকার।</value></data>
-  <data name="Settings.PortableRestart"><value>পোর্টেবল মোড বদলানো হয়েছে — প্রয়োগে পুনরায় চালু করুন। ব্যাকআপ রপ্তানি / আমদানি দিয়ে আপনার টেক্সট লাইব্রেরি সরান।</value></data>
+  <data name="Settings.Portable"><value>অ্যাপের পাশে ডেটা রাখুন</value></data>
+  <data name="Settings.PortableHint"><value>পুনরায় চালু করার পর সেটিংস, ব্যবহারের ইতিহাস, ব্যাকআপ ও ডিফল্ট লাইব্রেরি অ্যাপের পাশের Data ফোল্ডারে থাকবে। অ্যাপের ফোল্ডারে লেখার অনুমতি থাকতে হবে।</value></data>
+  <data name="Settings.PortableRestart"><value>পরবর্তী চালুর জন্য ডেটার অবস্থান সংরক্ষিত হয়েছে। টেক্সট লাইব্রেরি সরাতে ব্যাকআপ রপ্তানি ও আমদানি ব্যবহার করুন।</value></data>
   <data name="Settings.PortableFailed"><value>অ্যাপের পাশে লেখা যাচ্ছে না (এটি Program Files-এর মতো শুধু-পঠনযোগ্য স্থানে থাকতে পারে)। পোর্টেবল মোডের জন্য অ্যাপটি একটি লেখার-যোগ্য স্থানে থাকা দরকার, যেমন একটি USB স্টিক।</value></data>
   <data name="Settings.CheckUpdates"><value>চালু হওয়ার সময় আপডেট দেখুন</value></data>
   <data name="Settings.CheckUpdatesHint"><value>চালু থাকলে অ্যাপটি শুরুতে একবার GitHub-এ সংযোগ করে নতুন সংস্করণ পরীক্ষা করে স্থানীয় ডিস্কে ডাউনলোড করে। এটি চলমান প্রোগ্রাম প্রতিস্থাপন করে না; এটিই অ্যাপের একমাত্র নেটওয়ার্ক কাজ।</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>মুছুন</value></data>
   <data name="Search.Preview"><value>পূর্বরূপ প্রসারিত বা সংকুচিত করুন (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>সংরক্ষণ না করা পরিবর্তন</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Repair startup</value></data>
 </root>

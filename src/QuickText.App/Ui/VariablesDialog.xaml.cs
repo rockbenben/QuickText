@@ -87,6 +87,7 @@ public partial class VariablesDialog : Window
         for (int i = 0; i < n; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
+            if (child is UIElement { IsVisible: false }) continue;
             if (child is T t) return t;
             if (FindDescendant<T>(child) is { } r) return r;
         }

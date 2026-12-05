@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Kompakt | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Kompakt | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+Güncelleme, geçerli kullanıcı veya tüm kullanıcılar için yapılmış mevcut kurulumun kapsamını korur. [1.5.0 ve 1.5.1 birlikte kuruluysa eski sürümü kaldırma (İngilizce)](../duplicate-install.md#english)
+
+Kaldırma işlemi verilerinizi korur ve bu kopyaya işaret eden QuickText başlangıç girdilerini kaldırır. Oturumu kapalı kullanıcıların profillerindeki başlangıç girdilerini elle kaldırmanız gerekebilir.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 Program kod imzalı değildir, bu nedenle ilk çalıştırmada Windows SmartScreen uyarır: **Daha fazla bilgi → Yine de çalıştır**'a tıklayın.
@@ -53,12 +57,12 @@ Program kod imzalı değildir, bu nedenle ilk çalıştırmada Windows SmartScre
 
 **Yazı yazabildiğiniz herhangi bir yerde** — diyelim ki bir sohbet kutusunda e-postanız lazım:
 
-1. **Çağırın** — `Ctrl+Shift+8` tuşlarına basın; panel etkin pencerenin üzerinde belirir.
+1. **Çağırın** — `Ctrl+Shift+8` tuşlarına basın; panel etkin pencerenin üzerinde belirir. Tuşları bırakıp kısayola yeniden bastığınızda panel gizlenir.
 2. **Arayın** — birkaç harf yazın; eşleşmeler vurgulanır. Ad, pinyin (tam + baş harfler), kısaltma ve gövde üzerinden eşleşir.
 3. **Enter** — e-posta **imlecinizin bulunduğu yere** yapıştırılır. Bitti.
 
 > Kategoriye göre göz atmak için hiçbir şey yazmayın; `Son kullanılanlar` / `Sık kullanılanlar` en üste sabitlenir; en çok kullandıklarınız otomatik olarak **üste çıkar**.
-> `↑↓` gezinir · `←→` kategori değiştirir · `Alt+1–9` hızlı seçim · göndermek için çift tıklama · kapatmak için `Esc`.
+> `↑↓` gezinir · `←→` kategori değiştirir · `Alt+1–9` hızlı seçim · göndermek için parçaya çift tıklama · kapatmak için `Esc`.
 
 ## Ona ulaşmanın üç yolu — size uyanı seçin
 
@@ -98,7 +102,7 @@ Kısaltmalar ve değişkenlerle ilgili tüm ayrıntılar aşağıdaki **Ayrınt�
 
 - **Tepsi → Yöneticiyi Aç** — tam editör: solda kategoriler, ortada snippet'ler, sağda editör. Kategori ekleyin/yeniden adlandırın/silin (**7 renkli** bir etiketle), snippet'leri düzenleyin (ad, kısaltma, gövde, görsel). Yeniden sıralamak veya kategoriler arasında taşımak için sürükleyin; `Ctrl+Z` bir silmeyi geri alır.
 - **Tepsi → Panodan yeni** — mevcut panodan yeni bir snippet oluşturun ve tamamlamak için Yönetici'de açın (diske yazmak için **Kaydet**'e basın; Yönetici'yi kapatırken kaydetmek mi yoksa vazgeçmek mi istediğiniz sorulur).
-- **Panelde oluşturun** — arama kutusuna metni yazın ve `Ctrl+N` tuşuna basarak yeni bir parça olarak kaydedin (bu metin gövde olur; `@kategori …` onu o kategoriye yerleştirir) ve tamamlamak üzere Yönetici'ye geçin (`Ctrl+E` seçili olanı düzenler).
+- **Panelde oluşturun** — arama kutusuna metni yazın ve `Ctrl+N` tuşuna basarak yeni bir parça olarak kaydedin (bu metin gövde olur; `@kategori …` onu boş olsa bile o kategoriye yerleştirir) ve tamamlamak üzere Yönetici'ye geçin (`Ctrl+E` seçili olanı düzenler).
 
 > **Uzun metin / kod**: gövdenin üzerindeki `⤢` düğmesi, onu neredeyse tam ekran bir editörde açar (veya gövdede `Ctrl+Shift+Enter` tuşlarına basın); `Esc` veya "Bitti" düzenlemeyi bitirir; bir şey değiştirdiyseniz önce kaydetmek mi yoksa atmak mı istediğiniz sorulur. "{variable} yer tutucularını etkinleştir" işaretliyken, tokenlar **türe göre renklendirilir** — değişkenler camgöbeği, `{date}` gibi otomatik tokenlar amber, `{snippet:x}` mor, `{cursor}` camgöbeği kesikli — yanlış yazılmış bir snippet adı, geçersiz bir tarih biçimi veya kapanmamış bir süslü parantez ise, üzerine gelindiğinde nedenini gösteren **kırmızı dalgalı bir çizgi** alır. Bunların hepsi gönderim sırasında **olduğu gibi** yapıştırılır; bu daha önce ancak yanlış bir şey yapıştırdıktan sonra fark edilebiliyordu. Bir tarih tokenının üzerine gelmek, çözümlenmiş değerinin önizlemesini de gösterir. Kod için kutuyu işaretsiz bırakın: vurgulama tamamen devre dışı kalır, böylece `{}` dolu bir gövde sessiz kalır ve durum çubuğu yalnızca kaç tokenın olduğu gibi çıkacağını belirtir. Ayrıca eklendi: **Enter girintiyi korur** ve **`Tab` çok satırlı bir seçimin tamamına girinti uygular**.
 >
@@ -164,7 +168,7 @@ Kenar çubuğundan bir kategori seçin. Kategori değiştirirken kaydedilmemiş 
 | ------------------------------------- | --------------------------------------------------------------- |
 | Paneli çağır / kapat                  | `Ctrl+Shift+8` (yapılandırılabilir) / `Esc`                     |
 | Seç / kategori değiştir / hızlı seçim | `↑↓` / `←→` / `Alt+1–9`                                         |
-| Gönder                                | `Enter` veya çift tıklama (tek tıklama isteğe bağlı)            |
+| Gönder                                | `Enter` veya parçaya çift tıklama (tek tıklama isteğe bağlı)            |
 | Sık kullanılana ekle / çıkar          | `Ctrl+D`                                                        |
 | Panelde oluştur / düzenle             | `Ctrl+N` / `Ctrl+E`                                             |
 | Önizleme: genişlet / daralt           | `Ctrl+Space` (önizleme görünüyorsa)                             |
@@ -202,7 +206,7 @@ Veri klasörü (varsayılan `Documents\QuickText`, Ayarlar'da değiştirilebilir
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Atomik yazma** (`*.tmp` → `File.Replace`), böylece bir senkronizasyon asla yarı yazılmış bir dosyayı okumaz; `FileSystemWatcher` sıcak yeniden yüklemesi (birleştirilmiş), bir kendi kendine yazma korumasıyla.
 - Makineye özel durum **senkronizasyon klasörünün dışında kalır**: ayarlar `%APPDATA%\QuickText\settings.json` içinde, kullanım sayıları / sık kullanılanlar `%APPDATA%\QuickText\usage.stats` içinde (her gönderimde değişirler ve makineler arasında çakışırlar), günlük otomatik yedeklemeler `%APPDATA%\QuickText\backups\` içinde.
-- **Taşınabilir mod** (iz bırakmayan / USB): **Ayarlar → Veri → Taşınabilir mod** altında açın — `QuickText.exe` yanına bir `QuickText.portable` işaretçisi bırakır ve **bir sonraki yeniden başlatmada uygulanır** (ilk taşınabilir başlatma, ayarlarınızı ve kullanımınızı beraberinde taşır, böylece yeniden yapılandırmazsınız). Ayarlar, kullanım, yedeklemeler ve varsayılan kitaplık bundan sonra `%APPDATA%` / Documents yerine `<exe folder>\Data\` altında yaşar ve "Windows ile başlat" kayıt defteri yerine bir Başlangıç klasörü kısayolu kullanır — böylece tüm araç bir bellekte gezer ve ana bilgisayarda hiçbir şey bırakmaz. Uygulama yazılabilir bir konumda bulunmalıdır (bir USB bellek, `Program Files` değil); **metin kitaplığı Dışa / İçe aktar yedeği aracılığıyla taşınır**. Windows ile başlatma mod başına izlenir, bu nedenle geçiş yaptıktan sonra isterseniz yeni modda tekrar işaretleyin. İz bırakmama sözünün tek istisnası **"oturum açarken yönetici olarak başlat"**: oturum açma görevi, taşınabilir modda bile o makinenin Görev Zamanlayıcısında kalır. Yukarıdaki kurulu düzen için kapalı bırakın (veri klasörü bir senkronizasyon sürücüsü olduğunda doğru seçim).<br>_(Bir işaretçi dosyası olması gerekir, düz bir ayar değil — `settings.json` dosyasının kendisinin nerede yaşayacağına karar verir; anahtar yalnızca bir sonraki başlatmada etkinleşir, mevcut oturumu asla bozmaz.)_
+- **Verileri uygulamanın yanında sakla** — **Ayarlar → Verileri uygulamanın yanında sakla** altında açın — `QuickText.exe` yanına bir `QuickText.portable` işaretçisi bırakır ve **bir sonraki yeniden başlatmada uygulanır** (ilk taşınabilir başlatma, ayarlarınızı ve kullanımınızı beraberinde taşır, böylece yeniden yapılandırmazsınız). Ayarlar, kullanım, yedeklemeler ve varsayılan kitaplık bundan sonra `%APPDATA%` / Documents yerine `<exe folder>\Data\`. Kurulu sürüm geçerli kullanıcının Run girdisini, taşınabilir ZIP ise Başlangıç klasörü kısayolunu kullanır. Yönetici olarak başlangıç, aynı hesap için yerel bir oturum açma görevi kullanır. Uygulamayı taşıdıktan sonra başlangıcı ayarlardan onarın.
 
 ## Marka
 

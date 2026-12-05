@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Compact | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Compact | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+La mise à niveau conserve la portée de l’installation, pour l’utilisateur actuel ou pour tous les utilisateurs. [Supprimer l’ancienne copie si les versions 1.5.0 et 1.5.1 sont toutes deux installées (en anglais)](../duplicate-install.md#english)
+
+La désinstallation conserve vos données et supprime les entrées de démarrage de QuickText qui pointent vers cette copie. Celles des profils des utilisateurs déconnectés peuvent nécessiter une suppression manuelle.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 Le fichier n'est pas signé, Windows SmartScreen avertit donc au premier lancement : cliquez sur **Informations complémentaires → Exécuter quand même**.
@@ -53,12 +57,12 @@ Partout où vous **tapez la même chose encore et encore sous Windows**. Il rés
 
 Dans **n'importe quel endroit où vous pouvez taper** — disons que vous avez besoin de votre e-mail dans une fenêtre de chat :
 
-1. **Appeler** — appuyez sur `Ctrl+Shift+8` ; le panneau apparaît au-dessus de la fenêtre active.
+1. **Appeler** — appuyez sur `Ctrl+Shift+8` ; le panneau apparaît au-dessus de la fenêtre active. Relâchez les touches et appuyez à nouveau sur le raccourci pour masquer le panneau.
 2. **Rechercher** — tapez quelques lettres ; les correspondances sont surlignées. La recherche porte sur le nom, le pinyin (complet + initiales), l'abréviation et le corps.
 3. **Entrée** — l'e-mail est collé **là où se trouvait votre curseur**. Terminé.
 
 > Ne tapez rien pour parcourir par catégorie, avec `Récents` / `Favoris` épinglés en haut ; ceux que vous utilisez le plus **remontent automatiquement** en tête.
-> `↑↓` déplacer · `←→` changer de catégorie · `Alt+1–9` sélection rapide · double-clic pour envoyer · `Esc` pour fermer.
+> `↑↓` déplacer · `←→` changer de catégorie · `Alt+1–9` sélection rapide · double-clic sur un extrait pour l’envoyer · `Esc` pour fermer.
 
 ## Trois façons d'y accéder — choisissez celle qui convient
 
@@ -98,7 +102,7 @@ Double-cliquez sur **`QuickText.exe`** ; il réside dans la **zone de notificati
 
 - **Zone de notification → Ouvrir le Gestionnaire** — l'éditeur complet : catégories et fragments à gauche, éditeur à droite. Ajouter/renommer/supprimer des catégories (avec une étiquette **7 couleurs**), modifier les fragments (nom, abréviation, corps, image). Glissez pour réordonner ou déplacer entre catégories ; `Ctrl+Z` annule une suppression.
 - **Zone de notification → Nouveau depuis le presse-papiers** — créez un nouveau fragment à partir du presse-papiers actuel et ouvrez-le dans le Gestionnaire pour le compléter (appuyez sur **Enregistrer** pour l'écrire sur le disque ; fermer le Gestionnaire demande s'il faut enregistrer ou abandonner).
-- **Créer dans le panneau** — tapez le texte dans le champ de recherche et appuyez sur `Ctrl+N` pour l'enregistrer comme nouveau fragment (ce texte devient le corps ; `@catégorie …` le classe dans cette catégorie) et sauter au Gestionnaire pour le compléter (`Ctrl+E` modifie celui qui est sélectionné).
+- **Créer dans le panneau** — tapez le texte dans le champ de recherche et appuyez sur `Ctrl+N` pour l'enregistrer comme nouveau fragment (ce texte devient le corps ; `@catégorie …` le classe dans cette catégorie, même si elle est vide) et sauter au Gestionnaire pour le compléter (`Ctrl+E` modifie celui qui est sélectionné).
 
 > **Texte long / code** : le bouton `⤢` au-dessus du corps l'ouvre dans un éditeur presque plein écran (ou appuyez sur `Ctrl+Shift+Enter` dans le corps) ; `Esc` ou « Terminé » met fin à l'édition ; si vous avez modifié quelque chose, il demande d'abord s'il faut enregistrer ou abandonner. Avec « Activer les espaces réservés {variable} » coché, les jetons sont **colorés selon leur type** — les variables en cyan, les jetons automatiques comme `{date}` en ambre, `{snippet:x}` en violet, `{cursor}` en cyan pointillé — tandis qu'un nom de fragment mal orthographié, un format de date invalide ou une accolade non fermée reçoit un **soulignement rouge ondulé** dont le survol révèle la raison. Tout cela se colle **tel quel** à l'envoi, ce qui n'était auparavant détectable qu'après avoir collé la mauvaise chose. Survoler un jeton de date affiche aussi un aperçu de sa valeur résolue. Pour du code, laissez la case décochée : la coloration est alors entièrement désactivée, si bien qu'un corps plein de `{}` reste silencieux, et la barre d'état indique juste combien de jetons seront produits tels quels. Également inclus : **Entrée conserve l'indentation** et **`Tab` indente toute une sélection multiligne**.
 >
@@ -164,7 +168,7 @@ Choisissez une catégorie dans la barre latérale. Les modifications non enregis
 | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | Appeler / fermer le panneau                            | `Ctrl+Shift+8` (configurable) / `Esc`                                           |
 | Sélectionner / changer de catégorie / sélection rapide | `↑↓` / `←→` / `Alt+1–9`                                                         |
-| Envoyer                                                | `Enter` ou double-clic (simple clic en option)                                  |
+| Envoyer                                                | `Enter` ou double-clic sur un extrait (simple clic en option)                                  |
 | Ajouter / retirer des favoris                          | `Ctrl+D`                                                                        |
 | Créer / modifier dans le panneau                       | `Ctrl+N` / `Ctrl+E`                                                             |
 | Aperçu : agrandir / réduire                            | `Ctrl+Space` (quand un aperçu s’affiche)                                        |
@@ -202,7 +206,7 @@ Dossier de données (par défaut `Documents\QuickText`, modifiable dans les Rég
 - `Snippet` : `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Écritures atomiques** (`*.tmp` → `File.Replace`) pour qu'une synchronisation ne lise jamais un fichier écrit à moitié ; rechargement à chaud par `FileSystemWatcher` (fusionné), avec une garde contre les auto-écritures.
 - L'état local à la machine reste **hors du dossier de synchronisation** : réglages dans `%APPDATA%\QuickText\settings.json`, compteurs d'usage / favoris dans `%APPDATA%\QuickText\usage.stats` (ils changent à chaque envoi et entreraient en conflit d'une machine à l'autre), sauvegardes automatiques quotidiennes dans `%APPDATA%\QuickText\backups\`.
-- **Mode portable** (sans trace / USB) : activez-le sous **Réglages → Données → Mode portable** — il dépose un marqueur `QuickText.portable` à côté de `QuickText.exe` et **s'applique au prochain redémarrage** (le premier démarrage en mode portable transfère vos réglages et votre usage, vous n'avez donc pas à tout reconfigurer). Les réglages, l'usage, les sauvegardes et la bibliothèque par défaut résident alors sous **`<dossier de l'exe>\Data\`** au lieu de `%APPDATA%` / Documents, et « démarrer avec Windows » utilise un raccourci dans le dossier Démarrage plutôt que le registre — ainsi tout l'outil voyage sur une clé et ne laisse rien sur l'hôte. L'application doit se trouver dans un emplacement inscriptible (une clé USB, pas `Program Files`) ; la **bibliothèque de textes se déplace via Exporter / Importer une sauvegarde**. Le démarrage avec Windows est suivi par mode, donc recochez-le dans le nouveau mode après le changement si vous le voulez. La seule exception à la promesse de ne rien laisser est **« démarrer en administrateur à la connexion »** : la tâche d’ouverture de session reste dans le Planificateur de tâches de cette machine, même en mode portable. Laissez-le désactivé pour la disposition installée ci-dessus (le bon choix quand le dossier de données est un lecteur de synchronisation).<br>_(Ce doit être un fichier marqueur, pas un simple réglage — il décide où se trouve `settings.json` lui-même ; le changement ne prend effet qu'au démarrage suivant, sans jamais perturber la session en cours.)_
+- **Conserver les données à côté de l’application** — **Réglages → Conserver les données à côté de l’application** — il dépose un marqueur `QuickText.portable` à côté de `QuickText.exe` et **s'applique au prochain redémarrage** (le premier démarrage en mode portable transfère vos réglages et votre usage, vous n'avez donc pas à tout reconfigurer). Les réglages, l'usage, les sauvegardes et la bibliothèque par défaut résident alors sous **`<dossier de l'exe>\Data\`. L’édition installée utilise l’entrée Run de l’utilisateur actuel, et le ZIP portable utilise un raccourci dans le dossier Démarrage. Le démarrage administrateur utilise une tâche locale d’ouverture de session pour le même compte. Après un déplacement, réparez le démarrage dans les réglages.
 
 ## Marque
 

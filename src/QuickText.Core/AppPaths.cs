@@ -5,14 +5,14 @@ namespace QuickText.Core;
 /// library live. Two modes, chosen by a marker file next to the exe:
 ///
 /// <list type="bullet">
-///   <item><b>Installed</b> (default): settings/usage/backups in %APPDATA%\QuickText,
+///   <item><b>User folders</b> (default): settings/usage/backups in %APPDATA%\QuickText,
 ///   library defaults to Documents\QuickText. Survives moving the exe; the right choice
 ///   when the data folder is a sync drive (machine-local state must NOT be synced).</item>
 ///   <item><b>Portable</b> (a <c>QuickText.portable</c> file sits beside the exe): everything
-///   lives under <c>&lt;exeDir&gt;\Data</c> so the whole tool travels on a USB stick and
-///   leaves no trace on the host. Autostart then uses a Startup-folder shortcut, not the
-///   registry (see <c>Interop.Autostart</c>).</item>
+///   uses <c>&lt;exeDir&gt;\Data</c> by default. A custom library folder still takes precedence.</item>
 /// </list>
+/// Login registration is independent of these paths. The installer's <c>installed.mode</c>
+/// marker selects Run or a Startup-folder shortcut for ordinary login startup.
 ///
 /// The <c>*At(exeDir)</c> methods are pure (no ambient state) so they can be unit-tested;
 /// the parameterless properties resolve against the process exe dir set at startup.
@@ -88,9 +88,8 @@ public static class AppPaths
     public static string SettingsPath => Path.Combine(MachineStateDir, SettingsFileName);
     public static string BackupDir => Path.Combine(MachineStateDir, "backups");
 
-    /// <summary>Where downloaded updates are unpacked. Portable mode keeps them inside Data so the
-    /// "nothing left on the host" promise still holds; installed mode uses LocalAppData (unchanged
-    /// from previous versions, so an already-downloaded update is not fetched again).</summary>
+    /// <summary>Where downloaded updates are unpacked. Portable mode keeps them with the other
+    /// data beside the app. The default location is LocalAppData.</summary>
     public static string UpdatesDirAt(string exeDir) =>
         IsPortableAt(exeDir)
             ? Path.Combine(exeDir, PortableDataDirName, "Updates")

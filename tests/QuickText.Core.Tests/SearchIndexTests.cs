@@ -51,6 +51,85 @@ public class SearchIndexTests
     }
 
     [Fact]
+    public void Empty_category_prefix_takes_precedence_over_substring_matches()
+    {
+        var idx = new SearchIndex(new ToolGoodPinyinProvider());
+        idx.Build([
+            new Category { Name = "Work" },
+            new Category { Name = "Homework", Snippets = { new Snippet { Name = "Notes" } } },
+        ]);
+
+        Assert.True(idx.HasCategory("wor"));
+        Assert.Empty(idx.Search("", category: "wor"));
+        Assert.Single(idx.Search("", category: "mew"));
+        Assert.False(idx.HasCategory(""));
+    }
+
+    [Fact]
+    public async Task Category_lookup_is_available_while_pinyin_is_still_building()
+    {
+        using var release = new ManualResetEventSlim();
+        var idx = new SearchIndex(new TestPinyin(_ => { release.Wait(); return PinyinMap.Empty; }));
+        idx.Build([
+            new Category { Name = "Inbox" },
+            new Category { Name = "Work", Snippets = { new Snippet { Name = "Notes" } } },
+        ]);
+
+        try
+        {
+            Assert.False(idx.IsBuilt);
+            var cancellation = TestContext.Current.CancellationToken;
+            var lookup = Task.Run(() => idx.HasCategory("inbox"), cancellation);
+            Assert.True(await lookup.WaitAsync(TimeSpan.FromSeconds(3), cancellation));
+        }
+        finally
+        {
+            release.Set();
+            idx.Search("");
+        }
+    }
+
+    private sealed class TestPinyin(Func<string, PinyinMap> map) : IPinyinProvider
+    {
+        public PinyinMap GetMap(string text) => map(text);
+        public string GetFullPinyin(string text) => text;
+        public string GetInitials(string text) => "";
+    }
+
+    [Fact]
+    public async Task Build_completion_handler_can_read_the_finished_index()
+    {
+        var idx = new SearchIndex(new ToolGoodPinyinProvider());
+        var observed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        idx.BuildCompleted += error =>
+        {
+            if (error != null) observed.SetException(error);
+            else observed.SetResult(idx.IsBuilt ? idx.Search("Notes").SingleOrDefault()?.Snippet.Name : null);
+        };
+        idx.Build([new Category { Name = "Work", Snippets = { new Snippet { Name = "Notes" } } }]);
+
+        Assert.Equal("Notes", await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Failed_build_hides_partial_results_and_a_later_build_recovers()
+    {
+        var failure = new InvalidOperationException("Pinyin unavailable");
+        var idx = new SearchIndex(new TestPinyin(name => name == "Fails" ? throw failure : PinyinMap.Empty));
+        var observed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        idx.BuildCompleted += Report;
+        void Report(Exception? error) => observed.TrySetResult(error);
+
+        idx.Build([new Category { Name = "Work", Snippets = { new() { Name = "First" }, new() { Name = "Fails" } } }]);
+        Assert.Same(failure, await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Empty(idx.Search(""));
+        idx.BuildCompleted -= Report;
+        idx.Build([new Category { Name = "New", Snippets = { new() { Name = "Recovered" } } }]);
+        Assert.False(idx.HasCategory("Work"));
+        Assert.Equal("Recovered", Assert.Single(idx.Search("recovered")).Snippet.Name);
+    }
+
+    [Fact]
     public void Name_match_outranks_body_only_match()
     {
         var idx = Build(

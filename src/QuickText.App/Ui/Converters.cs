@@ -8,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using QuickText.App;
+using QuickText.Core.Search;
 
 namespace QuickText.App.Ui;
 
@@ -222,13 +223,22 @@ public sealed class FirstLineConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
-/// <summary>List index -> quick-send badge "1".."9" for the first nine rows, else empty.</summary>
-public sealed class IndexBadgeConverter : IValueConverter
+/// <summary>Quick-send badge for an item in the current browse or search results.</summary>
+public sealed class IndexBadgeConverter : IMultiValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is int i && i >= 0 && i < 9 ? (i + 1).ToString() : "";
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        // Recycled rows have a viewport-relative alternation index. Alt+1..9 always
+        // addresses the first nine items in the current result set.
+        if (values is not [SearchHit hit, IReadOnlyList<SearchHit> hits]) return "";
+        for (int i = 0; i < Math.Min(9, hits.Count); i++)
+        {
+            if (ReferenceEquals(hits[i], hit)) return (i + 1).ToString(culture);
+        }
+        return "";
+    }
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
 

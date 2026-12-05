@@ -2,10 +2,15 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using QuickText.App;
 using QuickText.App.Ui;
+using QuickText.App.Interop;
 using QuickText.Core;
 using QuickText.Core.Models;
 using QuickText.Core.Persistence;
@@ -53,6 +58,11 @@ public class ManagerSaveTests
                 {
                     Source = new Uri("/QuickText;component/Ui/Theme.xaml", UriKind.Relative)
                 });
+                CheckUpdatePreferenceOnSettingsSave();
+                CheckDelayedStartupRead(saveStartup: false);
+                CheckDelayedStartupRead(saveStartup: true);
+                CheckStartupRepairDoesNotReplaceDraft();
+                CheckPortablePreferenceOnReopen();
                 foreach (var action in new[] { "save", "snippet", "category", "close", "structural", "discard", "discard-locked", "partial" })
                     CheckAction(root, action);
                 CheckUndo(root, lockTrashCleanup: false);
@@ -60,6 +70,9 @@ public class ManagerSaveTests
                 foreach (var action in new[] { "replace", "remove", "discard", "stale", "replace-twice", "capture" })
                     CheckImage(root, action);
                 CheckLibraryChanges(root);
+                CheckCreateFromScopedQuery(root);
+                CheckModalLayoutAndLabels(root);
+                CheckPanelRowRecycling(root);
                 CheckLayout(root);
                 CheckSettingsLayout();
                 CheckMainAndManagerLayout(root);
@@ -82,6 +95,114 @@ public class ManagerSaveTests
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(45)), "Manager regression test timed out.");
         if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    private static void CheckCreateFromScopedQuery(string root)
+    {
+        var state = AppState.Current;
+        state.Settings.DataFolder = Path.Combine(root, "panel-create");
+        var store = new Store(state.Settings.DataFolder);
+        // A stale send in this test must never write to the user's clipboard.
+        var existing = new Snippet { Name = "Existing", ImagePath = "images/missing.png" };
+        store.SaveCategory(new Category { Name = "First", Snippets = { existing } });
+        store.SaveCategory(new Category { Name = "Inbox" });
+        state.ReloadData();
+        Assert.Single(state.Search.Search("Existing"));
+
+        var manager = new ManagerWindow();
+        var panel = new SearchPanel { ShowActivated = false, ShowInTaskbar = false, Left = -32000, Top = -32000 };
+        panel.ShotsPin();
+        panel.Show();
+        panel.ShotsFill("Existing");
+        Assert.Single(panel.Results.Items);
+        panel.Query.Text = "@inbox First note";
+        panel.Query.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(panel), 0, System.Windows.Input.Key.Enter)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        Save(manager);
+        Assert.Equal("First note", Assert.Single(store.LoadAll().Single(c => c.Name == "Inbox").Snippets).Body);
+
+        Assert.Single(state.Search.Search("First note"));
+        panel.ShotsFill("@unknown Another note");
+        var create = (Button)panel.FindName("CreateButton");
+        var loc = Core.Localization.LocalizationService.Instance;
+        Assert.Equal(string.Format(loc["Search.CreateNew"], "@unknown Another note"), create.Content);
+        create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Save(manager);
+        Assert.Contains(store.LoadAll().SelectMany(c => c.Snippets), s => s.Body == "@unknown Another note");
+        manager.Close();
+        Assert.Single(state.Search.Search("Existing"));
+        panel.ShotsFill("Existing");
+        Assert.NotNull(panel.Results.SelectedItem);
+        state.ApplyCategories([]);
+        panel.ShotsFill("");
+        Assert.Null(panel.Results.SelectedItem);
+        panel.Close();
+    }
+
+    private static void CheckPanelRowRecycling(string root)
+    {
+        var state = AppState.Current;
+        state.Settings.DataFolder = Path.Combine(root, "panel-recycling");
+        state.InitEmpty();
+        var category = new Category { Name = "Templates" };
+        for (int i = 0; i < 150; i++)
+            category.Snippets.Add(new Snippet { Name = $"Template {i}", Body = $"Body {i}" });
+        state.ApplyCategories([category]);
+        Assert.Equal(category.Snippets.Count, state.Search.Search("Template").Count);
+
+        var panel = new SearchPanel { ShowActivated = false, ShowInTaskbar = false, Left = -32000, Top = -32000 };
+        panel.ShotsPin();
+        panel.Show();
+        // Keep the real routed mouse handler isolated from clipboard writes and keystroke injection.
+        typeof(SearchPanel).GetField("_sending", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, true);
+        foreach (var query in new[] { "", "Template" })
+        {
+            panel.ShotsFill(query);
+            panel.UpdateLayout();
+            var list = query.Length == 0 ? panel.BrowseList : panel.Results;
+            Assert.Equal(150, list.Items.Count);
+            Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(120));
+            foreach (var index in new[] { 0, 149, 120, 2 })
+            {
+                list.SelectedIndex = index;
+                list.ScrollIntoView(list.SelectedItem);
+                list.UpdateLayout();
+                var row = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(index));
+                var hit = Assert.IsType<Core.Search.SearchHit>(row.DataContext);
+                Assert.Same(list.Items[index], hit);
+                Assert.Equal(hit.Snippet.Name, UIElementAutomationPeer.CreatePeerForElement(row).GetName());
+                Assert.Equal(index < 9 ? (index + 1).ToString() : "", FindBadge(row)?.Text);
+            }
+            list.ScrollIntoView(list.Items[1]);
+            list.UpdateLayout();
+            var otherRow = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(1));
+            Assert.False(DoubleClick(list, MouseButton.Left));
+            Assert.False(DoubleClick(otherRow, MouseButton.Right));
+            Assert.Equal(2, list.SelectedIndex);
+            Assert.True(DoubleClick(otherRow, MouseButton.Left));
+            Assert.Equal(1, list.SelectedIndex);
+            state.Settings.ClickToSend = true;
+            Assert.False(DoubleClick(otherRow, MouseButton.Left));
+            state.Settings.ClickToSend = false;
+
+            bool DoubleClick(DependencyObject source, MouseButton button)
+            {
+                var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button)
+                    { RoutedEvent = Control.MouseDoubleClickEvent, Source = source };
+                list.RaiseEvent(args);
+                return args.Handled;
+            }
+        }
+        panel.Close();
+
+        static TextBlock? FindBadge(DependencyObject visual)
+        {
+            if (visual is TextBlock { Name: "QuickPickBadge" } badge) return badge;
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(visual); i++)
+                if (FindBadge(System.Windows.Media.VisualTreeHelper.GetChild(visual, i)) is { } found) return found;
+            return null;
+        }
     }
 
     private static void CheckAction(string root, string action)
@@ -574,6 +695,253 @@ public class ManagerSaveTests
         }
     }
 
+    private static void CheckUpdatePreferenceOnSettingsSave()
+    {
+        var state = AppState.Current;
+        state.ReloadData();
+        Await(state.SaveSettingsAsync(new()
+        {
+            CheckUpdates = true, RestoreClipboard = true, Autostart = true, AutostartElevated = true,
+        }));
+        var store = new Core.Settings.SettingsStore(AppPaths.SettingsPath);
+        Assert.True(store.Load().CheckUpdates);
+
+        var newDataFolder = Path.Combine(AppPaths.ExeDir, "changed-library");
+        int startupChanges = 0;
+        var inSmoke = typeof(App).GetProperty("InSmoke", BindingFlags.Static | BindingFlags.NonPublic)!;
+        inSmoke.SetValue(null, true);
+        try
+        {
+            var window = new SettingsWindow(() => new Autostart.State(true, true), (_, _, _) =>
+            {
+                startupChanges++;
+                return Task.FromResult(new StartupResult(StartupOutcome.Applied));
+            }) { ShowActivated = false, ShowInTaskbar = false };
+            window.SourceInitialized += (_, _) => { window.Left = -32000; window.Top = -32000; };
+            window.Show();
+            window.ShowStartupState(new(Enabled: true, Elevated: true));
+            var updates = (CheckBox)window.FindName("CheckUpdates");
+            var initiallyChecked = updates.IsChecked;
+            window.DataFolder.Text = newDataFolder;
+
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.SetResult();
+            ((Button)window.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Await(closed.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            var saved = store.Load();
+            Assert.Equal(newDataFolder, saved.DataFolder);
+            Assert.True(saved.CheckUpdates, "Saving another preference turned off startup update checks.");
+            Assert.True(initiallyChecked);
+            Assert.True(saved.Autostart);
+            Assert.True(saved.AutostartElevated);
+            Assert.Equal(0, startupChanges);
+        }
+        finally
+        {
+            inSmoke.SetValue(null, false);
+        }
+    }
+
+    private static void CheckStartupRepairDoesNotReplaceDraft()
+    {
+        var inSmoke = typeof(App).GetProperty("InSmoke", BindingFlags.Static | BindingFlags.NonPublic)!;
+        inSmoke.SetValue(null, true);
+        try
+        {
+            foreach (bool administrator in new[] { false, true })
+            {
+                var operations = new List<StartupOperation>();
+                var refreshed = new TaskCompletionSource();
+                bool readUnavailable = true;
+                var window = new SettingsWindow(() => readUnavailable ? null :
+                        new Autostart.State(true, administrator, NeedsRepair: operations.Count == 0),
+                    (enabled, elevated, repair) => Autostart.ApplyAsync(enabled, elevated, repair, (operation, _) =>
+                    {
+                        operations.Add(operation);
+                        return Task.FromResult(new StartupResult(StartupOutcome.Applied));
+                    }));
+                try
+                {
+                    window.ShowStartupState(new(Enabled: true, Elevated: administrator, NeedsRepair: true));
+                    Assert.True(window.StartupRepair.IsEnabled);
+
+                    window.AutostartElevated.IsChecked = !administrator;
+                    window.AutostartElevated.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.False(window.StartupRepair.IsEnabled);
+                    window.StartupRepair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Empty(operations);
+
+                    Await(window.RefreshStartupStateAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                    Assert.True(window.Autostart.IsChecked);
+                    Assert.Equal(!administrator, window.AutostartElevated.IsChecked);
+                    Assert.False(window.AutostartElevated.IsEnabled);
+                    Assert.False(window.SaveButton.IsEnabled);
+                    Assert.False(window.StartupRepair.IsEnabled);
+                    window.StartupRepair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Empty(operations);
+
+                    readUnavailable = false;
+                    Await(window.RefreshStartupStateAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                    Assert.Equal(!administrator, window.AutostartElevated.IsChecked);
+                    Assert.True(window.SaveButton.IsEnabled);
+                    Assert.False(window.StartupRepair.IsEnabled);
+
+                    window.AutostartElevated.IsChecked = administrator;
+                    window.AutostartElevated.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.True(window.StartupRepair.IsEnabled);
+                    window.StartupRefresh.IsEnabledChanged += (_, _) =>
+                    {
+                        if (window.StartupRefresh.IsEnabled && operations.Count != 0 &&
+                            window.StartupRepair.Visibility == Visibility.Collapsed)
+                            refreshed.TrySetResult();
+                    };
+                    window.StartupRepair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Await(refreshed.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+                    Assert.Equal(administrator ? StartupOperation.Repair : StartupOperation.Plain, Assert.Single(operations));
+                    Assert.False(window.StartupRepair.IsEnabled);
+
+                    window.Autostart.IsChecked = false;
+                    window.Autostart.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.False(window.StartupRepair.IsEnabled);
+                }
+                finally { window.Close(); }
+            }
+        }
+        finally { inSmoke.SetValue(null, false); }
+    }
+
+    private static void CheckDelayedStartupRead(bool saveStartup)
+    {
+        var state = AppState.Current;
+        Await(state.SaveSettingsAsync(new() { Autostart = true, AutostartElevated = true, CheckUpdates = true }));
+        var smoke = typeof(App).GetProperty("InSmoke", BindingFlags.Static | BindingFlags.NonPublic)!;
+        smoke.SetValue(null, true);
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource();
+        int reads = 0;
+        bool readOnDispatcher = false;
+        var changes = new List<(bool Enabled, bool Elevated, bool Repair)>();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var window = new SettingsWindow(() =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                readOnDispatcher = dispatcher.CheckAccess();
+                started.SetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Startup query was never released.");
+            }
+            return new Autostart.State(true, true, true);
+        }, (enabled, elevated, repair) =>
+        {
+            changes.Add((enabled, elevated, repair));
+            return Task.FromResult(new StartupResult(StartupOutcome.Applied));
+        }) { ShowActivated = false, ShowInTaskbar = false };
+        window.SourceInitialized += (_, _) => { window.Left = -32000; window.Top = -32000; };
+        window.Show();
+        var pending = window.RefreshStartupStateAsync();
+
+        void AssertSavedPreferences()
+        {
+            var saved = new Core.Settings.SettingsStore(AppPaths.SettingsPath).Load();
+            Assert.False(saved.CheckUpdates);
+            Assert.True(saved.Autostart);
+            Assert.Equal(!saveStartup, saved.AutostartElevated);
+        }
+
+        try
+        {
+            Assert.False(pending.IsCompleted);
+            Await(started.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.False(readOnDispatcher);
+            window.SettingsTabs.SelectedItem = window.GeneralTab;
+            window.UpdateLayout();
+            Assert.False(window.StartupRepair.IsEnabled);
+            window.StartupRepair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Empty(changes);
+            Assert.True(window.SaveButton.IsEnabled);
+
+            if (saveStartup)
+            {
+                // A newer read confirms elevated startup before the old snapshot returns.
+                Await(window.RefreshStartupStateAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(window.StartupRepair.IsEnabled);
+                window.AutostartElevated.IsChecked = false;
+                Await(window.RefreshStartupStateAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.False(window.AutostartElevated.IsChecked);
+                Assert.False(window.StartupRepair.IsEnabled);
+                window.StartupRepair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Empty(changes);
+                Assert.True(new Core.Settings.SettingsStore(AppPaths.SettingsPath).Load().AutostartElevated);
+            }
+            Assert.True(window.CheckUpdates.IsVisible && window.CheckUpdates.IsEnabled);
+            Assert.True(window.CheckUpdates.IsChecked);
+            ((IToggleProvider)new CheckBoxAutomationPeer(window.CheckUpdates)).Toggle();
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.SetResult();
+            window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Await(closed.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            AssertSavedPreferences();
+            Assert.False(pending.IsCompleted);
+            Assert.Equal(saveStartup ? 1 : 0, changes.Count);
+
+            release.Set();
+            Await(pending);
+            AssertSavedPreferences();
+            Assert.False(window.AutostartElevated.IsChecked);
+            if (saveStartup) Assert.Equal((true, false, false), Assert.Single(changes));
+            else Assert.Empty(changes);
+        }
+        finally
+        {
+            release.Set();
+            Await(pending);
+            if (window.IsVisible) window.Close();
+            smoke.SetValue(null, false);
+        }
+    }
+
+    private static void CheckPortablePreferenceOnReopen()
+    {
+        var inSmoke = typeof(App).GetProperty("InSmoke", BindingFlags.Static | BindingFlags.NonPublic)!;
+        inSmoke.SetValue(null, true);
+        string activeSettingsPath = AppPaths.SettingsPath;
+        int startupChanges = 0;
+        try
+        {
+            foreach (bool enable in new[] { false, true })
+            {
+                var window = new SettingsWindow(() => new Autostart.State(true, true), (_, _, _) =>
+                {
+                    startupChanges++;
+                    return Task.FromResult(new StartupResult(StartupOutcome.Applied));
+                }) { ShowActivated = false, ShowInTaskbar = false };
+                window.SourceInitialized += (_, _) => { window.Left = -32000; window.Top = -32000; };
+                window.Show();
+                window.ShowStartupState(new(Enabled: true, Elevated: true));
+                var option = (CheckBox)window.FindName("PortableMode");
+                Assert.Equal(!enable, option.IsChecked);
+                option.IsChecked = enable;
+                using (var dialog = new DialogAnswers("OkButton"))
+                    option.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Close();
+
+                Assert.Equal(enable, AppPaths.IsPortableAt(AppPaths.ExeDir));
+                Assert.True(AppPaths.IsPortable);
+                Assert.Equal(activeSettingsPath, AppPaths.SettingsPath);
+                Assert.Equal(0, startupChanges);
+                var reopened = new SettingsWindow();
+                try { Assert.Equal(enable, ((CheckBox)reopened.FindName("PortableMode")).IsChecked); }
+                finally { reopened.Close(); }
+            }
+        }
+        finally
+        {
+            AppPaths.SetPortable(true);
+            inSmoke.SetValue(null, false);
+        }
+    }
+
     private static void CheckSettingsLayout()
     {
         var loc = Core.Localization.LocalizationService.Instance;
@@ -588,6 +956,9 @@ public class ManagerSaveTests
                 window.MaxHeight = 464;
             };
             window.Show();
+            var repo = Assert.IsType<Button>(window.FindName("RepoButton"));
+            Assert.Equal("QuickText · GitHub", new ButtonAutomationPeer(repo).GetName());
+            Assert.True(repo.ActualWidth >= 32 && repo.ActualHeight >= 32);
             var tabs = (TabControl)window.FindName("SettingsTabs");
             var folder = (TextBox)window.FindName("DataFolder");
             var original = folder.Text;
@@ -630,6 +1001,59 @@ public class ManagerSaveTests
             window.Close();
         }
         loc.SetCulture("en");
+    }
+
+    private static void CheckModalLayoutAndLabels(string root)
+    {
+        var prompt = new AppDialog { ShowActivated = false, Left = -32000, Top = -32000,
+            WindowStartupLocation = WindowStartupLocation.Manual };
+        AppDialog.SetupPrompt(prompt, "QuickText", "Category name", "");
+        prompt.Show();
+        prompt.Dispatcher.Invoke(() => { }, DispatcherPriority.Input);
+        var labelPeer = UIElementAutomationPeer.CreatePeerForElement(prompt.MessageText);
+        var promptPeer = UIElementAutomationPeer.CreatePeerForElement(prompt.InputBox);
+        Assert.Same(labelPeer, promptPeer.GetLabeledBy());
+        Assert.Equal("Category name", promptPeer.GetName());
+        prompt.Close();
+
+        foreach (string[] options in new[] { Array.Empty<string>(), new[] { "dev", "test" } })
+        {
+            var dialog = new VariablesDialog { ShowActivated = false, Left = -32000, Top = -32000,
+                WindowStartupLocation = WindowStartupLocation.Manual };
+            dialog.Populate([new("Environment", "dev", options)]);
+            dialog.Show();
+            dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.Input);
+            var input = Assert.IsType<TextBox>(FocusManager.GetFocusedElement(dialog));
+            Assert.True(input.IsVisible);
+            Assert.Equal(options.Length > 0, input.Name == "PART_EditableTextBox");
+            Assert.Equal("dev", input.SelectedText);
+            var label = Assert.IsType<TextBlock>(AutomationProperties.GetLabeledBy(input));
+            UIElementAutomationPeer.CreatePeerForElement(label);
+            Assert.Equal("Environment", UIElementAutomationPeer.CreatePeerForElement(input).GetName());
+            dialog.Close();
+        }
+
+        var state = AppState.Current;
+        state.Settings.DataFolder = Path.Combine(root, "modal-layout");
+        state.InitEmpty();
+        var owner = new Window { ShowActivated = false, ShowInTaskbar = false, Left = -32000, Top = -32000 };
+        owner.Show();
+        var trash = new TrashDialog { Owner = owner, ShowActivated = false };
+        try
+        {
+            var area = WindowTheming.OwnerOrCursorWorkArea(trash);
+            trash.Show();
+            Assert.InRange(trash.MaxHeight, trash.MinHeight, area.Height);
+            trash.MaxHeight = Math.Min(360, trash.MaxHeight);
+            trash.UpdateLayout();
+            var close = Assert.IsType<Button>(trash.FindName("CloseButton"));
+            Assert.InRange(close.TranslatePoint(new Point(0, close.ActualHeight), trash).Y, 1, trash.ActualHeight);
+        }
+        finally
+        {
+            trash.Close();
+            owner.Close();
+        }
     }
 
     private static void CheckLayout(string root)
@@ -680,6 +1104,7 @@ public class ManagerSaveTests
         Assert.IsType<BodyEditor>(host.Content);
         editor.Close();
         var retryPanel = new SearchPanel { ShowActivated = false, ShowInTaskbar = false };
+        retryPanel.ShotsPin();   // An off-screen window must not depend on the desktop's foreground.
         retryPanel.SourceInitialized += (_, _) => { retryPanel.Left = -32000; retryPanel.Top = -32000; };
         ((TextBox)retryPanel.FindName("Query")).Text = "retry query";
         var report = typeof(SearchPanel).GetMethod("ReportOutput", BindingFlags.Instance | BindingFlags.NonPublic)!;

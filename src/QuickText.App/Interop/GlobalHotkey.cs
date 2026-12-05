@@ -5,6 +5,7 @@ namespace QuickText.App.Interop;
 public sealed class GlobalHotkey : IDisposable
 {
     public const int DefaultId = 0xA11C;
+    private const uint MOD_NOREPEAT = 0x4000;
 
     private readonly IntPtr _hwnd;
     private readonly HotkeyDefinition _def;
@@ -21,7 +22,8 @@ public sealed class GlobalHotkey : IDisposable
     public bool TryRegister(out string error)
     {
         error = "";
-        _registered = NativeMethods.RegisterHotKey(_hwnd, _id, _def.Modifiers, _def.Vk);
+        // A held combo must toggle the panel (or capture the clipboard) only once per press.
+        _registered = NativeMethods.RegisterHotKey(_hwnd, _id, _def.Modifiers | MOD_NOREPEAT, _def.Vk);
         if (!_registered)
         {
             int win32 = System.Runtime.InteropServices.Marshal.GetLastWin32Error();

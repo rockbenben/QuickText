@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} kết quả</value></data>
   <data name="Settings.HotkeyHint"><value>Nhấp rồi bấm một phím; phím thường cần Ctrl / Alt / Shift / Win, phím chức năng F1–F24 có thể dùng riêng</value></data>
   <data name="Settings.HotkeyPrompt"><value>Bấm phím… (Esc để hủy)</value></data>
-  <data name="Settings.Portable"><value>Chế độ di động</value></data>
-  <data name="Settings.PortableHint"><value>Giữ dữ liệu trong thư mục Data cạnh ứng dụng — mang theo trên USB, không để lại gì trên máy chủ. Nút bật sẽ tạo tệp đánh dấu; có hiệu lực sau khi khởi động lại, và cần ứng dụng ở vị trí ghi được.</value></data>
-  <data name="Settings.PortableRestart"><value>Đã chuyển chế độ di động — khởi động lại để áp dụng. Chuyển thư viện văn bản bằng Xuất / Nhập bản sao lưu.</value></data>
+  <data name="Settings.Portable"><value>Lưu dữ liệu cạnh ứng dụng</value></data>
+  <data name="Settings.PortableHint"><value>Sau khi khởi động lại, cài đặt, lịch sử sử dụng, bản sao lưu và thư viện mặc định sẽ nằm trong thư mục Data cạnh ứng dụng. Cần có quyền ghi vào thư mục ứng dụng.</value></data>
+  <data name="Settings.PortableRestart"><value>Đã lưu vị trí dữ liệu cho lần khởi động tiếp theo. Hãy xuất rồi nhập bản sao lưu để di chuyển thư viện văn bản.</value></data>
   <data name="Settings.PortableFailed"><value>Không ghi được cạnh ứng dụng (có thể ở vị trí chỉ đọc như Program Files). Chế độ di động cần ứng dụng ở nơi ghi được, chẳng hạn USB.</value></data>
   <data name="Settings.CheckUpdates"><value>Kiểm tra cập nhật khi khởi động</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Khi bật, ứng dụng chỉ truy cập GitHub một lần khi khởi động để kiểm tra và tải bản mới hơn về ổ đĩa cục bộ. Ứng dụng không thay thế chương trình đang chạy; đây là thao tác mạng duy nhất của ứng dụng.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Xóa</value></data>
   <data name="Search.Preview"><value>Mở rộng hoặc thu gọn xem trước (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Thay đổi chưa lưu</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Làm mới</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Sửa mục khởi động</value></data>
 </root>

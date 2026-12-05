@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>找到 {0} 條</value></data>
   <data name="Settings.HotkeyHint"><value>點擊後按下按鍵；一般鍵需配合 Ctrl / Alt / Shift / Win，功能鍵 F1–F24 可單獨使用</value></data>
   <data name="Settings.HotkeyPrompt"><value>按下快捷鍵…（Esc 取消）</value></data>
-  <data name="Settings.Portable"><value>便攜模式</value></data>
-  <data name="Settings.PortableHint"><value>資料放在程式旁的 Data 夾，隨 USB 隨身碟走、主機零殘留；開關會自動建立標記檔，重啟後生效，需把程式放在可寫入位置。</value></data>
-  <data name="Settings.PortableRestart"><value>已切換便攜模式，重啟後生效。文字庫可用「匯出 / 匯入備份」搬到新位置。</value></data>
+  <data name="Settings.Portable"><value>資料隨程式攜帶</value></data>
+  <data name="Settings.PortableHint"><value>重新啟動後，設定、使用記錄、備份及預設文字庫會放在程式旁的 Data 資料夾。程式目錄必須可寫入。</value></data>
+  <data name="Settings.PortableRestart"><value>已儲存下次啟動使用的資料位置。可透過「匯出 / 匯入備份」搬移文字庫。</value></data>
   <data name="Settings.PortableFailed"><value>無法寫入程式所在目錄（可能裝在 Program Files 等唯讀位置）。便攜模式需把程式放到可寫入位置，如 USB 隨身碟。</value></data>
   <data name="Settings.CheckUpdates"><value>啟動時檢查更新</value></data>
   <data name="Settings.CheckUpdatesHint"><value>開啟後僅在啟動時連線 GitHub 檢查並下載新版本到本機，不會自動取代程式；這是本應用程式唯一的連線操作，其餘功能始終離線。</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>清除</value></data>
   <data name="Search.Preview"><value>展開或收合預覽（Ctrl+Space）</value></data>
   <data name="Manager.Unsaved"><value>尚未儲存</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Repair startup</value></data>
 </root>

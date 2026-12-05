@@ -160,9 +160,15 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Width="17" Margin="0,0,9,0" VerticalAlignment="Center" TextAlignment="Center"
-                       FontFamily="{StaticResource Font.Mono}" FontSize="11" Foreground="{DynamicResource Brush.TextFaint}"
-                       Text="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource IndexBadge}}"/>
+            <TextBlock x:Name="QuickPickBadge" Grid.Column="0" Width="17" Margin="0,0,9,0" VerticalAlignment="Center" TextAlignment="Center"
+                       FontFamily="{StaticResource Font.Mono}" FontSize="11" Foreground="{DynamicResource Brush.TextFaint}">
+                <TextBlock.Text>
+                    <MultiBinding Converter="{StaticResource IndexBadge}">
+                        <Binding/>
+                        <Binding Path="ItemsSource" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                    </MultiBinding>
+                </TextBlock.Text>
+            </TextBlock>
 
             <StackPanel Grid.Column="1">
                 <Grid>
@@ -992,6 +998,7 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                         <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Visibility="Collapsed" Margin="1,1,0,1"
+                                 AutomationProperties.LabeledBy="{TemplateBinding AutomationProperties.LabeledBy}"
                                  Padding="9,5" Background="Transparent" BorderThickness="0"
                                  Foreground="{DynamicResource Brush.TextPrimary}" CaretBrush="{DynamicResource Brush.TextPrimary}"
                                  VerticalContentAlignment="Center"

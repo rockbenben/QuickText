@@ -475,23 +475,12 @@ public partial class App : Application
         finally { _updateCheckRunning = false; }
     }
 
-    /// <summary>A background index build finished. Two things hang off it.
-    /// <para>A FAILURE has to be visible. An index that answers every query with nothing is
-    /// indistinguishable from an empty library, except that the Manager still lists every snippet
-    /// and abbreviations still expand — "my text is gone from search but fine everywhere else",
-    /// with no error to act on. While the build was synchronous this reached OnStartup's catch and
-    /// warned; the balloon is that warning, kept.</para>
-    /// <para>A SUCCESS may need a re-query. Readers only join an unfinished build for
-    /// SearchIndex.ReaderJoinTimeout, so a panel summoned during a cold start can have answered a
-    /// keystroke from a half-built index. Refreshing a visible panel here is what turns that into a
-    /// brief flicker instead of a wrong "no results" the user has to type through.</para></summary>
+    /// <summary>A visible panel may have deferred its query while indexing. Refresh it even
+    /// after a failure so rows from the previous library cannot linger.</summary>
     private void OnIndexBuilt(Exception? error)
     {
         if (error != null)
-        {
             Balloon(LocalizationService.Instance["Msg.SearchIndexFailed"], NotificationIcon.Warning);
-            return;
-        }
         if (_panel is { IsVisible: true } p) p.RefreshAfterIndexBuild();
     }
 

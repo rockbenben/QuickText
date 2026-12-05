@@ -12,6 +12,11 @@
         Width="680" SizeToContent="Height" MinWidth="480" MinHeight="340" MaxHeight="464" ResizeMode="NoResize"
         Deactivated="OnDeactivated">
     <Window.Resources>
+        <Style TargetType="ListBox">
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+        </Style>
         <ContextMenu x:Key="RowMenu" Style="{StaticResource DarkContextMenu}">
             <ContextMenu.Resources>
                 <Style TargetType="MenuItem" BasedOn="{StaticResource DarkMenuItem}"/>
@@ -137,15 +142,13 @@
                     </Grid.ColumnDefinitions>
                     <ListBox x:Name="CategoryRail" Grid.Column="0" Background="Transparent" BorderThickness="0"
                              MaxHeight="404" HorizontalContentAlignment="Stretch"
-                             VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ItemTemplate="{StaticResource CategoryRowTemplate}"
                              ItemContainerStyle="{StaticResource CategoryRailItem}"
                              SelectionChanged="OnCategoryChanged"/>
                     <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,3"/>
                     <ListBox x:Name="BrowseList" Grid.Column="2" Background="Transparent" BorderThickness="0" Margin="7,0,0,0"
-                             MaxHeight="404" HorizontalContentAlignment="Stretch" AlternationCount="99"
-                             VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
+                             MaxHeight="404" HorizontalContentAlignment="Stretch"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ItemTemplate="{StaticResource SnippetRowTemplate}"
                              ItemContainerStyle="{StaticResource SnippetRowContainer}"
@@ -158,8 +161,7 @@
 
                 <!-- search mode: flat ranked results -->
                 <ListBox x:Name="Results" Visibility="Collapsed" Background="Transparent" BorderThickness="0" MaxHeight="404"
-                         HorizontalContentAlignment="Stretch" AlternationCount="99"
-                         VirtualizingPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
+                         HorizontalContentAlignment="Stretch"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ItemTemplate="{StaticResource SnippetRowTemplate}"
                          ItemContainerStyle="{StaticResource SnippetRowContainer}"

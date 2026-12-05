@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Kompakt | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Kompakt | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+Beim Upgrade bleibt die Installation für den aktuellen Benutzer oder für alle Benutzer erhalten. [Alte Installation entfernen, wenn 1.5.0 und 1.5.1 gleichzeitig installiert sind (Englisch)](../duplicate-install.md#english)
+
+Bei der Deinstallation bleiben deine Daten erhalten. QuickText-Autostarteinträge für diese Kopie werden entfernt. In Profilen abgemeldeter Benutzer müssen Autostarteinträge gegebenenfalls manuell entfernt werden.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 Die EXE ist nicht signiert, daher warnt Windows SmartScreen beim ersten Start: Klicke auf **Weitere Informationen → Trotzdem ausführen**.
@@ -53,12 +57,12 @@ Die EXE ist nicht signiert, daher warnt Windows SmartScreen beim ersten Start: K
 
 An **jedem Ort, an dem du tippen kannst** — sagen wir, du brauchst deine E-Mail-Adresse in einem Chat-Fenster:
 
-1. **Aufrufen** — drücke `Ctrl+Shift+8`; das Panel erscheint über dem aktiven Fenster.
+1. **Aufrufen** — drücke `Ctrl+Shift+8`; das Panel erscheint über dem aktiven Fenster. Lass die Tasten los und drücke die Kombination erneut, um das Panel auszublenden.
 2. **Suchen** — tippe ein paar Buchstaben; Treffer werden hervorgehoben. Es durchsucht Name, Pinyin (voll + Initialen), Kürzel und Text.
 3. **Enter** — die E-Mail wird **genau dort eingefügt, wo dein Cursor war**. Fertig.
 
 > Tippe nichts, um nach Kategorie zu blättern, mit `Zuletzt` / `Favoriten` oben angeheftet; die am häufigsten genutzten **wandern automatisch nach oben**.
-> `↑↓` bewegen · `←→` Kategorie wechseln · `Alt+1–9` Schnellauswahl · Doppelklick zum Senden · `Esc` zum Schließen.
+> `↑↓` bewegen · `←→` Kategorie wechseln · `Alt+1–9` Schnellauswahl · Doppelklick auf einen Textbaustein zum Senden · `Esc` zum Schließen.
 
 ## Drei Wege, es zu erreichen — nimm den passenden
 
@@ -98,7 +102,7 @@ Doppelklicke **`QuickText.exe`**; es lebt im **System-Infobereich** (keine Taskl
 
 - **Infobereich → Manager öffnen** — der vollständige Editor: Kategorien und Snippets links, Editor rechts. Kategorien hinzufügen/umbenennen/löschen (mit einer **7-farbigen** Markierung), Snippets bearbeiten (Name, Kürzel, Text, Bild). Zum Umsortieren oder Verschieben zwischen Kategorien ziehen; `Ctrl+Z` macht ein Löschen rückgängig.
 - **Infobereich → Neu aus Zwischenablage** — erstellt ein neues Snippet aus dem aktuellen Inhalt der Zwischenablage und öffnet es im Manager zum Fertigstellen (auf **Speichern** klicken, um es auf den Datenträger zu schreiben; beim Schließen des Managers wirst du gefragt, ob gespeichert oder verworfen werden soll).
-- **Im Panel erstellen** — tippe den Text ins Suchfeld und drücke `Ctrl+N`, um ihn als neuen Baustein zu speichern (dieser Text wird der Inhalt; `@Kategorie …` legt ihn in dieser Kategorie ab) und zum Fertigstellen in den Manager zu springen (`Ctrl+E` bearbeitet das ausgewählte).
+- **Im Panel erstellen** — tippe den Text ins Suchfeld und drücke `Ctrl+N`, um ihn als neuen Baustein zu speichern (dieser Text wird der Inhalt; `@Kategorie …` legt ihn in dieser Kategorie ab, auch wenn sie leer ist) und zum Fertigstellen in den Manager zu springen (`Ctrl+E` bearbeitet das ausgewählte).
 
 > **Langer Text / Code**: Die Schaltfläche `⤢` über dem Text öffnet ihn in einem nahezu bildschirmfüllenden Editor (oder drücke `Ctrl+Shift+Enter` im Text); `Esc` oder „Fertig“ beendet die Bearbeitung; bei Änderungen wird vorher gefragt, ob gespeichert oder verworfen werden soll. Ist „{variable}-Platzhalter aktivieren“ angehakt, werden die Tokens **je nach Art eingefärbt** — Variablen cyan, automatische Tokens wie `{date}` bernstein, `{snippet:x}` violett, `{cursor}` cyan gestrichelt — während ein falsch geschriebener Snippet-Name, ein ungültiges Datumsformat oder eine nicht geschlossene geschweifte Klammer eine **rote Wellenlinie** erhält, die beim Hovern den Grund zeigt. All das wird beim Senden **wortwörtlich** eingefügt, was früher erst nach dem Einfügen des Falschen auffiel. Beim Hovern über ein Datums-Token wird zudem sein aufgelöster Wert als Vorschau angezeigt. Für Code lässt du den Haken weg: Die Hervorhebung ist dann vollständig deaktiviert, sodass ein Text voller `{}` ruhig bleibt, und die Statusleiste vermerkt nur, wie viele Tokens unverändert ausgegeben werden. Ebenfalls enthalten: **Enter behält die Einrückung bei** und **`Tab` rückt eine ganze mehrzeilige Auswahl ein**.
 >
@@ -164,7 +168,7 @@ Wähle eine Kategorie in der Seitenleiste. Nicht gespeicherte Änderungen bleibe
 | ----------------------------------------------- | -------------------------------------------------------------------- |
 | Panel aufrufen / schließen                      | `Ctrl+Shift+8` (konfigurierbar) / `Esc`                              |
 | Auswählen / Kategorie wechseln / Schnellauswahl | `↑↓` / `←→` / `Alt+1–9`                                              |
-| Senden                                          | `Enter` oder Doppelklick (Einfachklick optional)                     |
+| Senden                                          | `Enter` oder Doppelklick auf einen Textbaustein (Einfachklick optional)                     |
 | Favorit / kein Favorit                          | `Ctrl+D`                                                             |
 | Im Panel erstellen / bearbeiten                 | `Ctrl+N` / `Ctrl+E`                                                  |
 | Vorschau: ein-/ausklappen                       | `Ctrl+Space` (wenn eine Vorschau angezeigt wird)                     |
@@ -202,7 +206,7 @@ Datenordner (Standard `Documents\QuickText`, in den Einstellungen änderbar, kan
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Atomare Schreibvorgänge** (`*.tmp` → `File.Replace`), damit eine Synchronisierung nie eine halb geschriebene Datei liest; `FileSystemWatcher`-Hot-Reload (gebündelt), mit einem Schutz gegen Selbst-Schreibvorgänge.
 - Maschinenlokaler Zustand bleibt **außerhalb des Synchronisierungsordners**: Einstellungen in `%APPDATA%\QuickText\settings.json`, Nutzungszähler / Favoriten in `%APPDATA%\QuickText\usage.stats` (sie ändern sich bei jedem Senden und würden zwischen Rechnern kollidieren), tägliche Auto-Backups in `%APPDATA%\QuickText\backups\`.
-- **Portabler Modus** (spurenfrei / USB): Aktiviere ihn unter **Einstellungen → Daten → Portabler Modus** — er legt eine `QuickText.portable`-Markierung neben `QuickText.exe` ab und **greift beim nächsten Neustart** (der erste portable Start überträgt deine Einstellungen und Nutzung mit, sodass du nicht neu konfigurieren musst). Einstellungen, Nutzung, Backups und die Standardbibliothek liegen dann unter `<exe folder>\Data\` statt in `%APPDATA%` / Documents, und „mit Windows starten“ verwendet eine Verknüpfung im Autostart-Ordner statt der Registry — so reist das ganze Tool auf einem Stick und hinterlässt nichts auf dem Host. Die App muss an einem beschreibbaren Ort liegen (ein USB-Stick, nicht `Program Files`); die **Textbibliothek wandert über Backup exportieren / importieren**. „Mit Windows starten“ wird pro Modus verfolgt, also hake es nach dem Wechsel im neuen Modus erneut an, falls du es möchtest. **„Bei der Anmeldung als Administrator starten“** ist die eine Ausnahme vom spurfreien Versprechen: eine Anmeldeaufgabe bleibt immer in der Aufgabenplanung dieses Rechners, auch im portablen Modus. Lass es für das oben beschriebene installierte Layout aus (die richtige Wahl, wenn der Datenordner ein Synchronisierungslaufwerk ist).<br>_(Es muss eine Markierungsdatei sein, keine einfache Einstellung — sie entscheidet, wo `settings.json` selbst liegt; der Schalter greift erst beim nächsten Start und stört nie die laufende Sitzung.)_
+- **Daten neben der App speichern** — **Einstellungen → Daten neben der App speichern** — er legt eine `QuickText.portable`-Markierung neben `QuickText.exe` ab und **greift beim nächsten Neustart** (der erste portable Start überträgt deine Einstellungen und Nutzung mit, sodass du nicht neu konfigurieren musst). Einstellungen, Nutzung, Backups und die Standardbibliothek liegen dann unter `<exe folder>\Data\`. Die installierte Ausgabe verwendet den Run-Eintrag des aktuellen Benutzers, das portable ZIP eine Verknüpfung im Autostart-Ordner. Der Administrator-Autostart verwendet eine lokale Anmeldeaufgabe desselben Kontos. Repariere den Autostart nach einem Verschieben in den Einstellungen.
 
 ## Marke
 

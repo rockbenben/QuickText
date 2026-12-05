@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>Resultados: {0}</value></data>
   <data name="Settings.HotkeyHint"><value>Haz clic y pulsa una tecla; las teclas normales necesitan Ctrl / Alt / Shift / Win, las de función F1–F24 pueden usarse solas</value></data>
   <data name="Settings.HotkeyPrompt"><value>Pulsa teclas… (Esc para cancelar)</value></data>
-  <data name="Settings.Portable"><value>Modo portátil</value></data>
-  <data name="Settings.PortableHint"><value>Guarda los datos en una carpeta Data junto a la app: viaja en una memoria USB y no deja nada en el equipo. El interruptor crea el marcador por ti; se aplica tras reiniciar y necesita la app en una ubicación escribible.</value></data>
-  <data name="Settings.PortableRestart"><value>Modo portátil cambiado: reinicia para aplicar. Traslada tu biblioteca con Exportar / Importar copia.</value></data>
+  <data name="Settings.Portable"><value>Guardar los datos junto a la aplicación</value></data>
+  <data name="Settings.PortableHint"><value>Tras reiniciar, los ajustes, el historial de uso, las copias y la biblioteca predeterminada se guardan en la carpeta Data junto a la aplicación. Se necesita permiso de escritura en esa ubicación.</value></data>
+  <data name="Settings.PortableRestart"><value>Se guardó la ubicación de datos para el próximo inicio. Exporta e importa una copia para mover tu biblioteca de textos.</value></data>
   <data name="Settings.PortableFailed"><value>No se puede escribir junto a la app (puede estar en una ubicación de solo lectura como Program Files). El modo portátil necesita la app en un lugar escribible, como una memoria USB.</value></data>
   <data name="Settings.CheckUpdates"><value>Buscar actualizaciones al iniciar</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Si se activa, la app contacta con GitHub una vez al iniciar para comprobar y descargar una versión más reciente al disco local. No sustituye el programa en ejecución; es la única operación de red de la app.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Borrar</value></data>
   <data name="Search.Preview"><value>Expandir o contraer la vista previa (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Cambios sin guardar</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Actualizar</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Reparar inicio</value></data>
 </root>

@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>{0} รายการ</value></data>
   <data name="Settings.HotkeyHint"><value>คลิกแล้วกดปุ่ม ปุ่มทั่วไปต้องใช้ร่วมกับ Ctrl / Alt / Shift / Win ส่วนปุ่มฟังก์ชัน F1–F24 ใช้เดี่ยวได้</value></data>
   <data name="Settings.HotkeyPrompt"><value>กดปุ่ม… (Esc เพื่อยกเลิก)</value></data>
-  <data name="Settings.Portable"><value>โหมดพกพา</value></data>
-  <data name="Settings.PortableHint"><value>เก็บข้อมูลในโฟลเดอร์ Data ข้างแอป — พกพาไปกับ USB ได้ ไม่ทิ้งอะไรไว้ในเครื่อง สวิตช์จะสร้างไฟล์เครื่องหมายให้ มีผลหลังรีสตาร์ต และต้องวางแอปในตำแหน่งที่เขียนได้</value></data>
-  <data name="Settings.PortableRestart"><value>สลับโหมดพกพาแล้ว — รีสตาร์ตเพื่อใช้งาน ย้ายคลังข้อความของคุณด้วยการส่งออก / นำเข้าข้อมูลสำรอง</value></data>
+  <data name="Settings.Portable"><value>เก็บข้อมูลไว้กับแอป</value></data>
+  <data name="Settings.PortableHint"><value>หลังเริ่มใหม่ การตั้งค่า ประวัติการใช้งาน ข้อมูลสำรอง และคลังเริ่มต้นจะอยู่ในโฟลเดอร์ Data ข้างแอป โฟลเดอร์แอปต้องเขียนข้อมูลได้</value></data>
+  <data name="Settings.PortableRestart"><value>บันทึกตำแหน่งข้อมูลสำหรับการเปิดครั้งถัดไปแล้ว หากต้องการย้ายคลังข้อความ ให้ส่งออกแล้วนำเข้าข้อมูลสำรอง</value></data>
   <data name="Settings.PortableFailed"><value>เขียนข้างแอปไม่ได้ (อาจอยู่ในตำแหน่งอ่านอย่างเดียว เช่น Program Files) โหมดพกพาต้องวางแอปในตำแหน่งที่เขียนได้ เช่น USB</value></data>
   <data name="Settings.CheckUpdates"><value>ตรวจหาอัปเดตเมื่อเริ่มโปรแกรม</value></data>
   <data name="Settings.CheckUpdatesHint"><value>เมื่อเปิดใช้งาน แอปจะติดต่อ GitHub หนึ่งครั้งตอนเริ่มต้นเพื่อตรวจหาและดาวน์โหลดเวอร์ชันใหม่ลงดิสก์ในเครื่อง แอปจะไม่แทนที่โปรแกรมที่กำลังทำงาน นี่คือการเชื่อมต่อเครือข่ายเพียงอย่างเดียวของแอป</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>ล้าง</value></data>
   <data name="Search.Preview"><value>ขยายหรือย่อการแสดงตัวอย่าง (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>การเปลี่ยนแปลงที่ยังไม่ได้บันทึก</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>รีเฟรช</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>ซ่อมแซมการเริ่มอัตโนมัติ</value></data>
 </root>

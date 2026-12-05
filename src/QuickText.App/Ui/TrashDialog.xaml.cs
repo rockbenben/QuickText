@@ -38,10 +38,10 @@ public partial class TrashDialog : Window
     {
         InitializeComponent();
         WindowTheming.UseDarkChrome(this);
+        WindowTheming.CapHeightToMonitor(this);
         WindowTheming.ApplyFlowDirection(this);
         var loc = LocalizationService.Instance;
-        Title = loc["App.Name"];
-        TitleText.Text = loc["Manager.Trash"];
+        Title = TitleText.Text = loc["Manager.Trash"];
         HintText.Text = string.Format(loc["Trash.Hint"], Core.Persistence.Store.TrashRetentionDays);
         RestoreButton.Content = loc["Trash.Restore"];
         DeleteButton.Content = loc["Trash.DeleteForever"];

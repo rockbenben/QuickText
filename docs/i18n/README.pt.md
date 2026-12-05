@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Compacto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Compacto | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+A atualização mantém a instalação para o usuário atual ou para todos os usuários. [Como remover a cópia antiga se as versões 1.5.0 e 1.5.1 estiverem instaladas (em inglês)](../duplicate-install.md#english)
+
+A desinstalação preserva seus dados e remove as entradas de inicialização do QuickText que apontam para esta cópia. Talvez seja preciso remover manualmente as entradas dos perfis de usuários que não estão conectados.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 O executável não possui assinatura de código, portanto o Windows SmartScreen avisará na primeira execução: clique em **Mais informações → Executar assim mesmo**.
@@ -53,12 +57,12 @@ Onde quer que você **digite a mesma coisa repetidamente no Windows**. Ele fica 
 
 Em **qualquer lugar onde você possa digitar** — digamos que você precise do seu e-mail numa caixa de chat:
 
-1. **Invoque** — pressione `Ctrl+Shift+8`; o painel aparece sobre a janela ativa.
+1. **Invoque** — pressione `Ctrl+Shift+8`; o painel aparece sobre a janela ativa. Solte as teclas e pressione o atalho novamente para ocultar o painel.
 2. **Busque** — digite algumas letras; as correspondências são destacadas. Ele busca no nome, no pinyin (completo + iniciais), na abreviação e no corpo.
 3. **Enter** — o e-mail é colado **exatamente onde estava o seu cursor**. Pronto.
 
 > Não digite nada para navegar por categoria, com `Recentes` / `Favoritos` fixados no topo; os que você mais usa **sobem ao topo** automaticamente.
-> `↑↓` movem · `←→` trocam de categoria · `Alt+1–9` seleção rápida · duplo clique para enviar · `Esc` para fechar.
+> `↑↓` movem · `←→` trocam de categoria · `Alt+1–9` seleção rápida · duplo clique num trecho para enviá-lo · `Esc` para fechar.
 
 ## Três formas de chegar até ele — escolha a que combina
 
@@ -98,7 +102,7 @@ Dê um duplo clique em **`QuickText.exe`**; ele fica na **bandeja do sistema** (
 
 - **Bandeja → Abrir Gerenciador** — o editor completo: categorias e trechos à esquerda, editor à direita. Adicione/renomeie/exclua categorias (com uma etiqueta de **7 cores**), edite trechos (nome, abreviação, corpo, imagem). Arraste para reordenar ou mover entre categorias; `Ctrl+Z` desfaz uma exclusão.
 - **Bandeja → Novo a partir da área de transferência** — cria um novo trecho a partir do conteúdo atual da área de transferência e o abre no Gerenciador para finalizar (pressione **Salvar** para gravá-lo no disco; fechar o Gerenciador pergunta se deseja salvar ou descartar).
-- **Criar no painel** — digite o texto na caixa de busca e pressione `Ctrl+N` para salvá-lo como um novo snippet (esse texto vira o corpo; `@categoria …` o arquiva nessa categoria) e ir ao Gerenciador para finalizar (`Ctrl+E` edita o selecionado).
+- **Criar no painel** — digite o texto na caixa de busca e pressione `Ctrl+N` para salvá-lo como um novo snippet (esse texto vira o corpo; `@categoria …` o arquiva nessa categoria, mesmo que esteja vazia) e ir ao Gerenciador para finalizar (`Ctrl+E` edita o selecionado).
 
 > **Texto longo / código**: o botão `⤢` acima do corpo o abre num editor quase em tela cheia (ou pressione `Ctrl+Shift+Enter` no corpo); `Esc` ou "Pronto" termina a edição; se alterou algo, pergunta primeiro se quer guardar ou descartar. Com "ativar espaços reservados {variable}" marcado, os tokens são **coloridos por tipo** — variáveis em ciano, tokens automáticos como `{date}` em âmbar, `{snippet:x}` em roxo, `{cursor}` em ciano tracejado — enquanto um nome de trecho digitado errado, um formato de data inválido ou uma chave não fechada recebem um **sublinhado ondulado vermelho** que você pode passar o mouse por cima para ver o motivo. Todos eles são colados **literalmente** no envio, algo que antes só se descobria depois de colar a coisa errada. Passar o mouse sobre um token de data também mostra uma prévia do valor resolvido. Para código, deixe a caixa desmarcada: o realce fica totalmente desativado, então um corpo cheio de `{}` permanece discreto, e a barra de status apenas informa quantos tokens serão emitidos como estão. Também incluído: **o Enter preserva a indentação** e **`Tab` recua toda uma seleção com várias linhas**.
 >
@@ -164,7 +168,7 @@ Escolha uma categoria na barra lateral. As alterações não salvas são mantida
 | ------------------------------------------------- | ----------------------------------------------------------- |
 | Invocar / fechar o painel                         | `Ctrl+Shift+8` (configurável) / `Esc`                       |
 | Selecionar / trocar de categoria / seleção rápida | `↑↓` / `←→` / `Alt+1–9`                                     |
-| Enviar                                            | `Enter` ou duplo clique (clique único opcional)             |
+| Enviar                                            | `Enter` ou duplo clique num trecho (clique único opcional)             |
 | Favoritar / desfavoritar                          | `Ctrl+D`                                                    |
 | Criar / editar no painel                          | `Ctrl+N` / `Ctrl+E`                                         |
 | Pré-visualização: expandir / recolher             | `Ctrl+Space` (se houver pré-visualização)                   |
@@ -202,7 +206,7 @@ Pasta de dados (padrão `Documents\QuickText`, alterável em Configurações, po
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Gravações atômicas** (`*.tmp` → `File.Replace`) para que uma sincronização nunca leia um arquivo escrito pela metade; recarga a quente com `FileSystemWatcher` (coalescida), com uma proteção contra a própria gravação.
 - O estado local da máquina permanece **fora da pasta de sincronização**: configurações em `%APPDATA%\QuickText\settings.json`, contagens de uso / favoritos em `%APPDATA%\QuickText\usage.stats` (mudam a cada envio e entrariam em conflito entre máquinas), backups automáticos diários em `%APPDATA%\QuickText\backups\`.
-- **Modo portátil** (sem rastros / USB): ative-o em **Configurações → Dados → Modo portátil** — ele deixa um marcador `QuickText.portable` ao lado de `QuickText.exe` e **passa a valer na próxima reinicialização** (a primeira execução portátil leva junto suas configurações e uso, então você não precisa reconfigurar). As configurações, o uso, os backups e a biblioteca padrão passam a ficar em `<exe folder>\Data\` em vez de `%APPDATA%` / Documents, e o "iniciar com o Windows" usa um atalho na pasta Inicializar em vez do registro — assim a ferramenta inteira viaja num pen drive e não deixa nada na máquina anfitriã. O aplicativo precisa ficar num local gravável (um pen drive, não `Program Files`); a **biblioteca de textos migra via Exportar / Importar backup**. O "iniciar com o Windows" é rastreado por modo, então marque-o de novo no novo modo após trocar, se quiser. A única exceção à promessa de não deixar nada na máquina anfitriã é **"iniciar como administrador ao entrar"**: a tarefa de início de sessão fica no Programador de Tarefas desse computador, mesmo em modo portátil. Deixe-o desligado para o layout instalado acima (a escolha certa quando a pasta de dados é um drive de sincronização).<br>_(Precisa ser um arquivo marcador, não uma simples configuração — ele decide onde o próprio `settings.json` fica; o interruptor só passa a valer na próxima inicialização, nunca perturbando a sessão atual.)_
+- **Guardar os dados junto à aplicação** — **Configurações → Guardar os dados junto à aplicação** — ele deixa um marcador `QuickText.portable` ao lado de `QuickText.exe` e **passa a valer na próxima reinicialização** (a primeira execução portátil leva junto suas configurações e uso, então você não precisa reconfigurar). As configurações, o uso, os backups e a biblioteca padrão passam a ficar em `<exe folder>\Data\`. A edição instalada usa a entrada Run do usuário atual e o ZIP portátil usa um atalho na pasta Inicializar. A inicialização como administrador usa uma tarefa local de logon da mesma conta. Após mover o aplicativo, repare a inicialização nas configurações.
 
 ## Marca
 

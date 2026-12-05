@@ -30,6 +30,10 @@
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Ringkas | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Ringkas | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
 
+Pembaruan mempertahankan instalasi untuk pengguna saat ini atau untuk semua pengguna. [Cara menghapus versi lama jika 1.5.0 dan 1.5.1 sama-sama terpasang (bahasa Inggris)](../duplicate-install.md#english)
+
+Penghapusan instalasi mempertahankan data Anda dan menghapus entri startup QuickText yang mengarah ke salinan ini. Entri di profil pengguna yang telah keluar mungkin perlu dihapus secara manual.
+
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
 File exe tidak ditandatangani kode, sehingga Windows SmartScreen akan menampilkan peringatan saat pertama dijalankan: klik **More info → Run anyway**.
@@ -53,12 +57,12 @@ Di mana pun Anda **mengetik hal yang sama berulang-ulang di Windows**. Aplikasi 
 
 Di **tempat mana pun Anda bisa mengetik** — misalnya Anda butuh email Anda di sebuah kotak chat:
 
-1. **Panggil** — tekan `Ctrl+Shift+8`; panel muncul di atas jendela aktif.
+1. **Panggil** — tekan `Ctrl+Shift+8`; panel muncul di atas jendela aktif. Lepaskan tombol, lalu tekan lagi pintasan itu untuk menyembunyikan panel.
 2. **Cari** — ketik beberapa huruf; kecocokan disorot. Ia mencocokkan nama, pinyin (lengkap + inisial), singkatan, dan isi.
 3. **Enter** — email ditempel **tepat di tempat kursor Anda tadi**. Selesai.
 
 > Tanpa mengetik apa pun untuk menelusuri per kategori, dengan `Recent` / `Favorites` disematkan di atas; yang paling sering Anda pakai **naik ke atas** secara otomatis.
-> `↑↓` untuk berpindah · `←→` untuk ganti kategori · `Alt+1–9` pilih cepat · klik ganda untuk mengirim · `Esc` untuk menutup.
+> `↑↓` untuk berpindah · `←→` untuk ganti kategori · `Alt+1–9` pilih cepat · klik ganda pada cuplikan untuk mengirimnya · `Esc` untuk menutup.
 
 ## Tiga cara mengaksesnya — pilih yang cocok
 
@@ -98,7 +102,7 @@ Klik ganda **`QuickText.exe`**; ia tinggal di **system tray** (tanpa tombol task
 
 - **Tray → Buka Manager** — editor lengkap: kategori dan snippet di kiri, editor di kanan. Tambah/ganti nama/hapus kategori (dengan tag **7 warna**), edit snippet (nama, singkatan, isi, gambar). Seret untuk menyusun ulang atau memindahkan antar kategori; `Ctrl+Z` membatalkan penghapusan.
 - **Tray → Baru dari clipboard** — buat snippet baru dari isi clipboard saat ini dan buka di Manager untuk menyelesaikannya (tekan **Simpan** untuk menulisnya ke disk; menutup Manager akan menanyakan apakah ingin menyimpan atau membuang perubahan).
-- **Buat di panel** — ketik teks di kotak pencarian lalu tekan `Ctrl+N` untuk menyimpannya sebagai snippet baru (teks itu menjadi isi; `@kategori …` menaruhnya di kategori tersebut) dan langsung ke Manager untuk menyelesaikan (`Ctrl+E` mengedit yang terpilih).
+- **Buat di panel** — ketik teks di kotak pencarian lalu tekan `Ctrl+N` untuk menyimpannya sebagai snippet baru (teks itu menjadi isi; `@kategori …` menaruhnya di kategori tersebut, sekalipun kategorinya kosong) dan langsung ke Manager untuk menyelesaikan (`Ctrl+E` mengedit yang terpilih).
 
 > **Teks panjang / kode**: tombol `⤢` di atas isi membukanya dalam editor hampir layar penuh (atau tekan `Ctrl+Shift+Enter` di dalam isi); `Esc` atau "Selesai" mengakhiri penyuntingan; jika ada yang diubah, ditanya dulu apakah disimpan atau dibuang. Dengan "Aktifkan placeholder {variable}" dicentang, token **diwarnai menurut jenisnya** — variabel cyan, token otomatis seperti `{date}` amber, `{snippet:x}` ungu, `{cursor}` cyan putus-putus — sementara nama snippet yang salah eja, format tanggal yang tidak valid, atau kurung kurawal yang tidak ditutup mendapat **garis bawah bergelombang merah** yang bisa Anda arahkan kursor untuk melihat alasannya. Semua itu ditempel **apa adanya** saat dikirim, yang dulu baru diketahui setelah menempel hal yang salah. Mengarahkan kursor ke token tanggal juga menampilkan pratinjau nilai hasilnya. Untuk kode, biarkan kotak centang itu tidak dicentang: highlighting dinonaktifkan sepenuhnya sehingga isi yang penuh `{}` tetap tenang, dan status bar hanya mencatat berapa banyak token yang akan dikeluarkan apa adanya. Termasuk juga: **Enter mempertahankan indentasi** dan **`Tab` mengindentasi seluruh seleksi multi-baris**.
 >
@@ -164,7 +168,7 @@ Pilih kategori di bilah samping. Perubahan yang belum disimpan tetap ada saat be
 | ------------------------------------ | ---------------------------------------------------------------- |
 | Panggil / tutup panel                | `Ctrl+Shift+8` (bisa dikonfigurasi) / `Esc`                      |
 | Pilih / ganti kategori / pilih cepat | `↑↓` / `←→` / `Alt+1–9`                                          |
-| Kirim                                | `Enter` atau klik ganda (klik tunggal opsional)                  |
+| Kirim                                | `Enter` atau klik ganda pada cuplikan (klik tunggal opsional)                  |
 | Favorit / batal favorit              | `Ctrl+D`                                                         |
 | Buat / edit di panel                 | `Ctrl+N` / `Ctrl+E`                                              |
 | Pratinjau: buka / tutup              | `Ctrl+Space` (saat pratinjau tampil)                             |
@@ -202,7 +206,7 @@ Folder data (default `Documents\QuickText`, bisa diubah di Pengaturan, dapat men
 - `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
 - **Penulisan atomik** (`*.tmp` → `File.Replace`) agar sinkronisasi tak pernah membaca file yang setengah tertulis; hot-reload `FileSystemWatcher` (digabungkan), dengan penjaga tulisan-sendiri.
 - Status lokal-mesin tetap **di luar folder sinkronisasi**: pengaturan di `%APPDATA%\QuickText\settings.json`, hitungan pemakaian / favorit di `%APPDATA%\QuickText\usage.stats` (keduanya berubah setiap pengiriman dan akan bentrok antar mesin), cadangan otomatis harian di `%APPDATA%\QuickText\backups\`.
-- **Mode portabel** (tanpa jejak / USB): aktifkan di **Pengaturan → Data → Mode portabel** — ia menaruh penanda `QuickText.portable` di sebelah `QuickText.exe` dan **berlaku pada restart berikutnya** (start portabel pertama membawa pengaturan dan pemakaian Anda ikut, jadi Anda tak perlu mengatur ulang). Pengaturan, pemakaian, cadangan, dan pustaka default lalu tinggal di bawah `<exe folder>\Data\` alih-alih `%APPDATA%` / Documents, dan "mulai bersama Windows" memakai pintasan folder Startup ketimbang registri — sehingga seluruh alat bisa dibawa di flash disk dan tak meninggalkan apa pun di host. Aplikasi harus berada di lokasi yang bisa ditulis (flash disk USB, bukan `Program Files`); **pustaka teks berpindah lewat Ekspor / Impor cadangan**. Mulai-bersama-Windows dilacak per mode, jadi centang lagi di mode baru setelah beralih bila Anda menginginkannya. Pengecualian satu-satunya dari janji tanpa-jejak adalah **"mulai sebagai administrator saat login"**: tugas login selalu tersimpan di Penjadwal Tugas (Task Scheduler) mesin itu, termasuk dalam mode portabel. Biarkan mati untuk tata letak terpasang di atas (pilihan yang tepat saat folder data adalah drive sinkronisasi).<br>_(Ini harus berupa file penanda, bukan pengaturan biasa — ia menentukan di mana `settings.json` itu sendiri tinggal; saklarnya baru berlaku pada start berikutnya, tak pernah mengganggu sesi saat ini.)_
+- **Simpan data di samping aplikasi** — **Pengaturan → Simpan data di samping aplikasi** — ia menaruh penanda `QuickText.portable` di sebelah `QuickText.exe` dan **berlaku pada restart berikutnya** (start portabel pertama membawa pengaturan dan pemakaian Anda ikut, jadi Anda tak perlu mengatur ulang). Pengaturan, pemakaian, cadangan, dan pustaka default lalu tinggal di bawah `<exe folder>\Data\`. Edisi terpasang memakai entri Run pengguna saat ini, dan ZIP portabel memakai pintasan folder Startup. Startup administrator memakai tugas masuk lokal untuk akun yang sama. Setelah memindahkan aplikasi, perbaiki startup melalui Pengaturan.
 
 ## Merek
 

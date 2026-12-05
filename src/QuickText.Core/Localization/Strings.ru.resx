@@ -210,9 +210,9 @@
   <data name="Search.Count.Hits"><value>Результатов: {0}</value></data>
   <data name="Settings.HotkeyHint"><value>Щёлкните и нажмите клавишу; обычным клавишам нужны Ctrl / Alt / Shift / Win, функциональные F1–F24 можно использовать отдельно</value></data>
   <data name="Settings.HotkeyPrompt"><value>Нажмите клавиши… (Esc — отмена)</value></data>
-  <data name="Settings.Portable"><value>Переносной режим</value></data>
-  <data name="Settings.PortableHint"><value>Хранит данные в папке Data рядом с приложением — берётся с собой на USB-накопителе, ничего не оставляет на компьютере. Переключатель создаёт маркер; действует после перезапуска и требует, чтобы приложение было в папке с правом записи.</value></data>
-  <data name="Settings.PortableRestart"><value>Переносной режим переключён — перезапустите для применения. Перенесите библиотеку через Экспорт / Импорт копии.</value></data>
+  <data name="Settings.Portable"><value>Хранить данные рядом с приложением</value></data>
+  <data name="Settings.PortableHint"><value>После перезапуска настройки, история использования, резервные копии и библиотека по умолчанию хранятся в папке Data рядом с приложением. Папка приложения должна быть доступна для записи.</value></data>
+  <data name="Settings.PortableRestart"><value>Место хранения данных сохранено для следующего запуска. Для переноса текстовой библиотеки экспортируйте и импортируйте резервную копию.</value></data>
   <data name="Settings.PortableFailed"><value>Не удаётся записать рядом с приложением (возможно, оно в папке только для чтения, например Program Files). Переносному режиму нужно, чтобы приложение было в папке с правом записи, например на USB-накопителе.</value></data>
   <data name="Settings.CheckUpdates"><value>Проверять обновления при запуске</value></data>
   <data name="Settings.CheckUpdatesHint"><value>Если включено, при запуске приложение один раз обращается к GitHub, чтобы проверить и загрузить новую версию на локальный диск. Работающая программа не заменяется; это единственное сетевое действие приложения.</value></data>
@@ -240,4 +240,6 @@
   <data name="Common.Clear"><value>Очистить</value></data>
   <data name="Search.Preview"><value>Развернуть или свернуть предпросмотр (Ctrl+Space)</value></data>
   <data name="Manager.Unsaved"><value>Несохранённые изменения</value></data>
+  <data name="Settings.StartupRefresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Settings.StartupRepair" xml:space="preserve"><value>Восстановить автозапуск</value></data>
 </root>
