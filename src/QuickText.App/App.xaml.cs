@@ -740,7 +740,8 @@ public partial class App : Application
             // ForceCreate, or an IconSource that stops resolving, leaves an app with no tray icon at
             // all and nothing but the hotkey, which no other check here would notice.
             var tray = (TaskbarIcon)FindResource("Tray");
-            if (Interop.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
+            bool verifyShellTray = Environment.GetEnvironmentVariable("WPF_SMOKE_NO_TRAY") != "1";
+            if (verifyShellTray && Interop.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
             {
                 try
                 {
@@ -752,8 +753,7 @@ public partial class App : Application
             }
             else
             {
-                // In headless / detached desktop sessions with no shell taskbar (Shell_TrayWnd absent),
-                // Shell_NotifyIcon has nowhere to register. Verify the icon resource resolves directly.
+                // Hosted ARM64 and headless sessions can reject registration. Verify the icon resource directly.
                 if (tray.IconSource == null && tray.Icon == null)
                     throw new InvalidOperationException("Tray icon resource did not resolve.");
             }

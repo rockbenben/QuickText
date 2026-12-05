@@ -283,6 +283,7 @@ jobs:
         working-directory: release-smoke
         run: |
           if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected native ARM64 Windows' }
+          Write-Host '::notice::The hosted ARM64 smoke tests the tray resource. Live notification icon registration requires an interactive desktop.'
           $checksums = Get-Content -LiteralPath SHA256SUMS.txt
           foreach ($form in '', '-needs-dotnet10') {
             $zip = "QuickText-$env:TAG-win-arm64$form.zip"
@@ -293,12 +294,14 @@ jobs:
             Expand-Archive -LiteralPath $zip -DestinationPath $app
             $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
             $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
-            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle') }
+            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle'); WPF_SMOKE_NO_TRAY='1' }
             New-Item -ItemType File -Path (Join-Path $app 'QuickText.portable') -Force | Out-Null
             $process = Start-Process (Join-Path $app 'QuickText.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
             if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
             $marker = Join-Path $temp 'quicktext-smoke.txt'
-            if ($process.ExitCode -or -not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'OK') {
-              throw "Smoke failed: $zip"
+            $report = if (Test-Path -LiteralPath $marker -PathType Leaf) { (Get-Content -LiteralPath $marker -Raw).Trim() } else { '<missing>' }
+            if ($process.ExitCode -or $report -cne 'OK') {
+              throw "Smoke failed: $zip (exit $($process.ExitCode), marker: $report)"
             }
+            Write-Host "PASS native ARM64 smoke: $zip (SHA256: $hash)"
           }
