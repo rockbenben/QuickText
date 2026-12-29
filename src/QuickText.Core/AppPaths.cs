@@ -42,6 +42,7 @@ public static class AppPaths
     // running app's paths — a switch only takes hold on the next startup. null = not pinned yet
     // (tests read the marker live); SetExeDir clears it so a new exe dir re-derives cleanly.
     private static bool? _portablePinned;
+    private static string? _selfCheckDir;
 
     /// <summary>Directory containing the running exe (portable-marker + shortcut target live here).</summary>
     public static string ExeDir => _exeDir;
@@ -49,13 +50,22 @@ public static class AppPaths
     /// <summary>Pin the exe directory once at startup. Call before any path property is read.</summary>
     public static void SetExeDir(string dir)
     {
-        if (!string.IsNullOrWhiteSpace(dir)) { _exeDir = dir; _portablePinned = null; }
+        if (!string.IsNullOrWhiteSpace(dir)) { _exeDir = dir; _portablePinned = null; _selfCheckDir = null; }
     }
 
     /// <summary>Freeze the installed-vs-portable decision for this session (call once at startup,
     /// after <see cref="SetExeDir"/>). Everything ambient reads this snapshot, so a later
     /// <see cref="SetPortable"/> only changes what the NEXT startup resolves — never this one.</summary>
     public static void PinPortableState() => _portablePinned = IsPortableAt(_exeDir);
+
+    /// <summary>Tool modes must never seed, migrate or save the user's actual
+    /// settings/library. Windows known-folder APIs may ignore APPDATA overrides,
+    /// and a portable copy has real data beside its executable.</summary>
+    public static void IsolateSelfCheckHome(IEnumerable<string> args)
+    {
+        if (!args.Contains("--smoke") && !args.Contains("--shots")) return;
+        _selfCheckDir ??= Path.Combine(Path.GetTempPath(), $"quicktext-selfcheck-{Guid.NewGuid():N}");
+    }
 
     // --- pure resolvers (unit-tested) ------------------------------------------------
 
@@ -83,8 +93,9 @@ public static class AppPaths
 
     // Use the startup snapshot when pinned (the running app), else a live marker read (tests).
     public static bool IsPortable => _portablePinned ?? IsPortableAt(_exeDir);
-    public static string MachineStateDir => MachineStateDirFor(IsPortable, _exeDir);
-    public static string DefaultDataFolder => DefaultDataFolderFor(IsPortable, _exeDir);
+    public static string MachineStateDir => _selfCheckDir ?? MachineStateDirFor(IsPortable, _exeDir);
+    public static string DefaultDataFolder => _selfCheckDir is null
+        ? DefaultDataFolderFor(IsPortable, _exeDir) : Path.Combine(_selfCheckDir, "library");
     public static string SettingsPath => Path.Combine(MachineStateDir, SettingsFileName);
     public static string BackupDir => Path.Combine(MachineStateDir, "backups");
 
@@ -98,7 +109,7 @@ public static class AppPaths
 
     /// <summary>Ambient updates folder, using the PINNED mode (toggling portable in Settings only
     /// takes effect next startup, including where an update is downloaded to).</summary>
-    public static string UpdatesDir => IsPortable
+    public static string UpdatesDir => _selfCheckDir is not null || IsPortable
         ? Path.Combine(MachineStateDir, "Updates")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                        "QuickText", "Updates");
@@ -126,8 +137,8 @@ public static class AppPaths
         catch { return false; }
     }
 
-    /// <summary>Toggle portable mode against the process exe dir. See <see cref="SetPortableAt"/>.</summary>
-    public static bool SetPortable(bool enabled) => SetPortableAt(_exeDir, enabled);
+    /// <summary>Toggle portable mode against the process exe dir (or the isolated tool-mode dir). See <see cref="SetPortableAt"/>.</summary>
+    public static bool SetPortable(bool enabled) => SetPortableAt(_selfCheckDir ?? _exeDir, enabled);
 
     /// <summary>Copy the machine-state files (settings + usage) that are MISSING in <paramref name="toDir"/>
     /// from <paramref name="fromDir"/> — copy-only, never overwriting. Pure/testable core of the seed.</summary>

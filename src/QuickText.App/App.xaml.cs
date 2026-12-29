@@ -251,6 +251,7 @@ public partial class App : Application
         // Decide installed-vs-portable before any path is read: a "QuickText.portable" file
         // next to the exe redirects settings/usage/backups under <exeDir>\Data.
         Core.AppPaths.SetExeDir(System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? Core.AppPaths.ExeDir);
+        Core.AppPaths.IsolateSelfCheckHome(e.Args);
         // Freeze that decision for the whole session so toggling portable in Settings can't move
         // the running app's paths mid-run (it applies on the next start); then, on the first start
         // after a switch to portable, carry the installed config/favorites into Data\ once. Tool

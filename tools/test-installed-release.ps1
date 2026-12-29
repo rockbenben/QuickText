@@ -69,14 +69,27 @@ $install = Join-Path $root 'Installed 测试'
 $settings = Join-Path $env:APPDATA 'QuickText'
 $sentinel = Join-Path $settings 'settings.json'
 New-Item -ItemType Directory -Path $settings -Force | Out-Null
-New-Item -ItemType File -Path $sentinel -Value '{}' -ErrorAction Stop | Out-Null
+New-Item -ItemType File -Path $sentinel -Value '{"VarsOptInMigrated":false,"AbbrPrefix":"~"}' -ErrorAction Stop | Out-Null
+$sentinelHash = (Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash
+function Assert-SettingsPreserved([string]$Stage) {
+    if (-not (Test-Path -LiteralPath $sentinel -PathType Leaf)) { throw "$Stage removed the settings sentinel" }
+    $actual = (Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash
+    if ($actual -cne $sentinelHash) { throw "$Stage changed the settings sentinel: expected $sentinelHash, got $actual" }
+    Write-Host "PASS $Stage preserved settings ($actual)"
+}
 
 $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-$setup = Start-Process $Installer -ArgumentList "$flags /CURRENTUSER /SP- /DIR=`"$install`"" -WindowStyle Hidden -Wait -PassThru
-if ($setup.ExitCode) { throw "Installer exited $($setup.ExitCode)" }
+$setupLog = Join-Path $root 'setup.log'
+$setup = Start-Process $Installer -ArgumentList "$flags /CURRENTUSER /SP- /DIR=`"$install`" /LOG=`"$setupLog`"" -WindowStyle Hidden -Wait -PassThru
+if ($setup.ExitCode) {
+    if (Test-Path -LiteralPath $setupLog) { Get-Content -LiteralPath $setupLog }
+    throw "Installer exited $($setup.ExitCode)"
+}
+Assert-SettingsPreserved 'Installation'
 $exe = Join-Path $install 'QuickText.exe'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $ExpectedHash) { throw 'Installed executable differs from the published x64 build' }
 & "$PSScriptRoot/test-release-smoke.ps1" -Executable $exe -NoShellTray
+Assert-SettingsPreserved 'Application smoke'
 
 $registrations = @(Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' |
     Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\') -eq $install })
@@ -84,7 +97,20 @@ if ($registrations.Count -ne 1) { throw 'Expected one uninstall registration for
 $entry = $registrations[0]
 $uninstaller = $entry.UninstallString.Trim('"')
 if ((Split-Path -Parent $uninstaller) -ne $install) { throw 'Registered uninstaller points outside the install directory' }
-$uninstall = Start-Process $uninstaller -ArgumentList $flags -WindowStyle Hidden -Wait -PassThru
-if ($uninstall.ExitCode -or (Test-Path -LiteralPath $entry.PSPath) -or (Test-Path -LiteralPath $exe) -or (Get-Content -LiteralPath $sentinel -Raw) -cne '{}') {
-    throw 'Uninstall failed or did not preserve settings'
+$uninstallLog = Join-Path $root 'uninstall.log'
+$uninstall = Start-Process $uninstaller -ArgumentList "$flags /LOG=`"$uninstallLog`"" -WindowStyle Hidden -Wait -PassThru
+$registrationRemaining = Test-Path -LiteralPath $entry.PSPath
+$exeRemaining = Test-Path -LiteralPath $exe -PathType Leaf
+$sentinelPresent = Test-Path -LiteralPath $sentinel -PathType Leaf
+$actual = if ($sentinelPresent) { (Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash } else { '<missing>' }
+Write-Host "Uninstall exit=$($uninstall.ExitCode); registration remaining=$registrationRemaining; exe remaining=$exeRemaining; settings hash=$actual"
+if ($uninstall.ExitCode -or $registrationRemaining -or $exeRemaining -or $actual -cne $sentinelHash) {
+    if (Test-Path -LiteralPath $uninstallLog) { Get-Content -LiteralPath $uninstallLog }
+    $appLog = Join-Path $settings 'error.log'
+    if (Test-Path -LiteralPath $appLog) { Get-Content -LiteralPath $appLog }
+    if ($uninstall.ExitCode) { throw "Uninstaller exited $($uninstall.ExitCode)" }
+    if ($registrationRemaining) { throw 'Uninstaller left its registration' }
+    if ($exeRemaining) { throw 'Uninstaller left the application executable' }
+    Assert-SettingsPreserved 'Uninstallation'
 }
+Assert-SettingsPreserved 'Uninstallation'

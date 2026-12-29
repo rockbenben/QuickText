@@ -70,6 +70,54 @@ public class AppPathsTests
         }
     }
 
+    [Theory]
+    [InlineData(false, "--smoke")]
+    [InlineData(true, "--smoke")]
+    [InlineData(false, "--shots")]
+    [InlineData(true, "--shots")]
+    public void Self_check_uses_disposable_paths_without_touching_installed_or_portable_data(bool portable, string arg)
+    {
+        var exe = TempExeDir();
+        string? isolated = null;
+        try
+        {
+            if (portable) Marker(exe);
+            var originalState = AppPaths.MachineStateDirAt(exe);
+            var originalLibrary = AppPaths.DefaultDataFolderAt(exe);
+            if (portable)
+            {
+                Directory.CreateDirectory(originalState);
+                File.WriteAllText(Path.Combine(originalState, AppPaths.SettingsFileName), "{}");
+            }
+            AppPaths.SetExeDir(exe);
+            AppPaths.PinPortableState();
+            AppPaths.IsolateSelfCheckHome(["--autostart"]);
+            Assert.Equal(originalState, AppPaths.MachineStateDir);
+            AppPaths.IsolateSelfCheckHome([arg]);
+            isolated = AppPaths.MachineStateDir;
+            Assert.Equal(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(isolated));
+            Assert.NotEqual(originalState, isolated);
+            Assert.NotEqual(originalLibrary, AppPaths.DefaultDataFolder);
+            Assert.Equal(Path.Combine(isolated, "library"), AppPaths.DefaultDataFolder);
+            Assert.Equal(Path.Combine(isolated, "backups"), AppPaths.BackupDir);
+            Assert.Equal(Path.Combine(isolated, "Updates"), AppPaths.UpdatesDir);
+            Assert.Equal(Path.Combine(isolated, AppPaths.SettingsFileName), AppPaths.SettingsPath);
+            var settings = new QuickText.Core.Settings.SettingsStore(AppPaths.SettingsPath);
+            settings.Save(new QuickText.Core.Settings.AppSettings { VarsOptInMigrated = true });
+            Assert.True(settings.Load().VarsOptInMigrated);
+            Assert.True(AppPaths.SetPortable(!portable));
+            Assert.Equal(portable, AppPaths.IsPortableAt(exe));
+            if (portable) Assert.Equal("{}", File.ReadAllText(Path.Combine(originalState, AppPaths.SettingsFileName)));
+            AppPaths.SetExeDir(exe);
+            Assert.Equal(originalState, AppPaths.MachineStateDir);
+        }
+        finally
+        {
+            AppPaths.SetExeDir(AppContext.BaseDirectory);
+            if (isolated is not null && Directory.Exists(isolated)) Directory.Delete(isolated, recursive: true);
+            Directory.Delete(exe, recursive: true);
+        }
+    }
     [Fact]
     public void Updates_live_under_Data_in_portable_mode_and_LocalAppData_otherwise()
     {

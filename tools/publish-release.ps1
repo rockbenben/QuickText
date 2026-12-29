@@ -33,7 +33,9 @@ function Read-GitHubJson {
 }
 
 function Assert-TagCommit {
-    $source = Read-GitHubJson "repos/$repo/commits/tags/$Tag"
+    # A fully qualified ref resolves the peeled commit of an annotated tag.
+    # Bare tags could collide with branches; tags/<tag> alone returns HTTP 422.
+    $source = Read-GitHubJson "repos/$repo/commits/refs/tags/$Tag"
     if ($source.sha -cne $Commit) { throw "Tag $Tag no longer points to the verified commit $Commit" }
 }
 
