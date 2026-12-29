@@ -64,11 +64,13 @@ var
 begin
   if Step <> usUninstall then Exit;
   Executable := ExpandConstant('{app}\QuickText.exe');
+  Log('Fixture: verify missing executable and retained payload.');
   Require(not FileExists(Executable), 'The executable must be missing at uninstall time.');
   Require(FileExists(ExpandConstant('{app}\installed.mode')), 'Cleanup must run before removing the payload.');
   OtherCopy := ExpandConstant('{app}\Other\QuickText.exe');
   Command := '"' + Executable + '" --autostart';
 
+  Log('Fixture: enumerate profile hives and verify selective Run cleanup.');
   Require(RegGetSubkeyNames(HKU, '', Profiles), 'Could not enumerate loaded profile hives.');
   CurrentProfileFound := False;
   for I := 0 to GetArrayLength(Profiles) - 1 do
@@ -84,29 +86,36 @@ begin
   Require(RegQueryStringValue(HKCU, '$key', 'QuickText', Stored) and
     (Stored = '"' + OtherCopy + '" --autostart'), 'Run cleanup removed another copy.');
 
+  Log('Fixture: create shortcut for another copy.');
   Shell := CreateOleObject('WScript.Shell');
   Path := ExpandConstant('{app}\QuickText.lnk');
   Shortcut := Shell.CreateShortcut(Path);
   Shortcut.TargetPath := OtherCopy;
   Shortcut.Arguments := '--autostart';
   Shortcut.Save();
+  Log('Fixture: inspect and preserve another copy shortcut.');
   RemoveStartupShortcut(Path, Executable);
   Require(FileExists(Path), 'Shortcut cleanup removed another copy.');
   Shortcut := Shell.CreateShortcut(Path);
   Shortcut.TargetPath := Executable;
   Shortcut.Save();
+  Log('Fixture: inspect and remove this copy shortcut.');
   RemoveStartupShortcut(Path, Executable);
   Require(not FileExists(Path), 'Shortcut cleanup missed the deleted application.');
 
+  Log('Fixture: verify task ownership naming.');
   Require(OwnsStartupTask(TaskPrefix + '$sid', TaskSourcePrefix + '$sid', ''), 'The registered task must be recognized.');
   Require(not OwnsStartupTask(TaskPrefix + '$sid', TaskSourcePrefix + 'S-1-5-21-999', ''), 'A mismatched task source must survive.');
   Require(OwnsStartupTask('QuickText.' + '$sid', '', LegacyTaskDescription), 'The legacy task must be recognized.');
   Require(not OwnsStartupTask('QuickText.other', '', LegacyTaskDescription), 'Unrelated task names must survive.');
+  Log('Fixture: connect to Task Scheduler COM service.');
   Scheduler := CreateOleObject('Schedule.Service');
   Scheduler.Connect();
+  Log('Fixture: create an unregistered task definition.');
   Definition := Scheduler.NewTask(0);
   Action := Definition.Actions.Create(0);
   Action.Path := OtherCopy;
+  Log('Fixture: verify action target and reject multi-action tasks.');
   Require(not TaskPointsToInstalledCopy(Definition, Executable), 'Tasks for another copy must survive.');
   Action.Path := Executable;
   Require(TaskPointsToInstalledCopy(Definition, Executable), 'A task for the deleted executable must match.');
@@ -114,6 +123,7 @@ begin
   Action.Path := OtherCopy;
   Require(not TaskPointsToInstalledCopy(Definition, Executable), 'Custom multi-action tasks must survive.');
 
+  Log('Fixture: all selective cleanup assertions passed.');
   Require(SaveStringToFile('$proof', 'OK', False), 'Could not write result.');
 end;
 "@ | Set-Content -LiteralPath $script -Encoding utf8BOM

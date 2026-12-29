@@ -108,22 +108,27 @@ jobs:
       - name: Install Inno Setup 6
         shell: pwsh
         run: |
-          $versions = choco search innosetup --exact --all-versions --limit-output
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $version = $versions | ForEach-Object { if ($_ -match '^innosetup\|(6\.\d+\.\d+)$') { [version]$Matches[1] } } | Sort-Object -Descending | Select-Object -First 1
-          if (-not $version) { throw 'No stable Inno Setup 6.x available' }
-          choco install innosetup --version="$version" --allow-downgrade --no-progress -y
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Chocolatey currently delivers 6.7.1; 6.7.4 fixes Pascal COM reference
+          # lifetime bugs affecting the startup-cleanup fixture on patched Windows.
+          # Use the verified upstream 6.7.4 release in portable mode rather than
+          # the preinstalled compiler. The hash is published with the release asset.
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $compilerRoot = Join-Path $env:RUNNER_TEMP 'InnoSetup6'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup -MaximumRetryCount 3 -RetryIntervalSec 2
+          $expectedHash = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedHash) { throw 'Inno Setup 6.7.4 checksum mismatch' }
+          $process = Start-Process -FilePath $setup -ArgumentList "/PORTABLE=1 /CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$compilerRoot`"" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -or -not (Test-Path -LiteralPath "$compilerRoot/ISCC.exe")) { throw 'Portable Inno Setup 6.7.4 extraction failed' }
       - name: Test installer startup cleanup
         shell: pwsh
         run: |
-          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          $compiler = "$env:RUNNER_TEMP/InnoSetup6/ISCC.exe"
           ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler
           ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler -AllUsers
       - name: Build and verify release packages
         id: package
         shell: pwsh
-        run: ./tools/release.ps1 -Version $env:TAG.Substring(1)
+        run: ./tools/release.ps1 -Version $env:TAG.Substring(1) -InnoCompiler "$env:RUNNER_TEMP/InnoSetup6/ISCC.exe"
       - name: Smoke installed application and uninstall
         env:
           INSTALLER: artifacts/release/QuickText-${{ github.ref_name }}-setup.exe

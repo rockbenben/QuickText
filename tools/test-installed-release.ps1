@@ -10,12 +10,63 @@ $identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.Windo
 if ($identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run installer smoke as a standard user.'
 }
-$env:TEMP = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
-$env:TMP = $env:TEMP
+function Initialize-LoadedProfileEnvironment {
+    # Start-Process -Credential -LoadUserProfile loads the test user's hive, but
+    # the child can still inherit the runner administrator's environment block.
+    # Build a non-inherited block from the actual token before touching any files.
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class InstallerSmokeProfileEnvironment {
+    [DllImport("userenv.dll", SetLastError = true)]
+    static extern bool CreateEnvironmentBlock(out IntPtr block, SafeAccessTokenHandle token, bool inherit);
+    [DllImport("userenv.dll")]
+    static extern bool DestroyEnvironmentBlock(IntPtr block);
+    public static Dictionary<string, string> Read(SafeAccessTokenHandle token) {
+        if (!CreateEnvironmentBlock(out IntPtr block, token, false))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (IntPtr p = block;;) {
+                string entry = Marshal.PtrToStringUni(p);
+                if (String.IsNullOrEmpty(entry)) break;
+                int separator = entry.IndexOf('=');
+                if (separator > 0) values[entry.Substring(0, separator)] = entry.Substring(separator + 1);
+                p = IntPtr.Add(p, (entry.Length + 1) * 2);
+            }
+            return values;
+        } finally { DestroyEnvironmentBlock(block); }
+    }
+}
+"@
+    $current = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        $values = [InstallerSmokeProfileEnvironment]::Read($current.AccessToken)
+        $profileKey = "HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion/ProfileList/$($current.User.Value)"
+        $registered = (Get-ItemProperty -LiteralPath $profileKey -Name ProfileImagePath).ProfileImagePath
+        $profile = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($registered))
+        if ($values['USERPROFILE'] -ne $profile) { throw 'Loaded environment does not match the test user profile.' }
+        foreach ($key in 'APPDATA', 'LOCALAPPDATA') {
+            if ([string]::IsNullOrWhiteSpace($values[$key]) -or
+                -not [IO.Path]::GetFullPath($values[$key]).StartsWith($profile + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Expected a local test-user $key path."
+            }
+        }
+        foreach ($key in 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'USERDOMAIN') {
+            if ($values.ContainsKey($key)) { [Environment]::SetEnvironmentVariable($key, $values[$key], 'Process') }
+        }
+        $env:TEMP = Join-Path $values['LOCALAPPDATA'] 'Temp'
+        $env:TMP = $env:TEMP
+    } finally { $current.Dispose() }
+}
+Initialize-LoadedProfileEnvironment
 [IO.Directory]::CreateDirectory($env:TEMP) | Out-Null
 $root = [IO.Directory]::CreateTempSubdirectory('QuickText installer smoke ').FullName
 $install = Join-Path $root 'Installed 测试'
-$settings = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'QuickText'
+$settings = Join-Path $env:APPDATA 'QuickText'
 $sentinel = Join-Path $settings 'settings.json'
 New-Item -ItemType Directory -Path $settings -Force | Out-Null
 New-Item -ItemType File -Path $sentinel -Value '{}' -ErrorAction Stop | Out-Null
