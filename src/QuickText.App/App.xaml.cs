@@ -342,7 +342,7 @@ public partial class App : Application
         if (e.Args.Contains("--smoke")) { RunSmoke(); return; }
         if (e.Args.Contains("--shots")) { RunShots(e.Args); return; }
 
-        _tray = (TaskbarIcon)FindResource("Tray");   // icon comes from IconSource (Assets/quicktext.ico)
+        _tray = CreateTray();
         // ForceCreate is REQUIRED here, unlike under the old Hardcodet package, which added the
         // shell icon from the constructor. H.NotifyIcon defers that to the Loaded event — and this
         // TaskbarIcon lives in App.xaml's resources, so it is never in a visual tree and never
@@ -687,6 +687,21 @@ public partial class App : Application
         return IntPtr.Zero;
     }
 
+    internal static System.Drawing.Icon LoadTrayIcon(System.IO.Stream stream, int width, int height)
+        => new(stream, width, height);
+
+    private TaskbarIcon CreateTray()
+    {
+        var tray = (TaskbarIcon)FindResource("Tray");
+        // Choose the actual system small-icon frame before creating the shell icon.
+        // IconSource would decode one WPF bitmap and let Explorer rescale it.
+        using var stream = GetResourceStream(new Uri("pack://application:,,,/QuickText;component/Assets/quicktext.ico"))?.Stream
+            ?? throw new InvalidOperationException("Tray icon resource did not resolve.");
+        tray.Icon = LoadTrayIcon(stream, Math.Max(16, NativeMethods.GetSystemMetrics(49)),
+            Math.Max(16, NativeMethods.GetSystemMetrics(50)));
+        return tray;
+    }
+
     /// <summary>
     /// --smoke: construct and lay out every window off-screen so their XAML (parsed lazily in normal
     /// runs) is exercised — this catches XAML parse errors and missing StaticResources, which throw
@@ -744,9 +759,12 @@ public partial class App : Application
             // The tray icon is the app's ONLY persistent UI, and it is the one resource that has to
             // be created by hand: it lives in App.xaml's resources, so it never joins a visual tree
             // and never fires Loaded — the event H.NotifyIcon creates the shell icon from. A missing
-            // ForceCreate, or an IconSource that stops resolving, leaves an app with no tray icon at
+            // ForceCreate, or an icon resource that stops resolving, leaves an app with no tray icon at
             // all and nothing but the hotkey, which no other check here would notice.
-            var tray = (TaskbarIcon)FindResource("Tray");
+            var tray = CreateTray();
+            var nativeSize = tray.Icon?.Size ?? throw new InvalidOperationException("Tray native icon did not resolve.");
+            if (nativeSize.Width < 16 || nativeSize.Height < 16)
+                throw new InvalidOperationException("Tray native icon has invalid dimensions.");
             bool verifyShellTray = Environment.GetEnvironmentVariable("WPF_SMOKE_NO_TRAY") != "1";
             if (verifyShellTray && Interop.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
             {
@@ -761,8 +779,7 @@ public partial class App : Application
             else
             {
                 // Hosted ARM64 and headless sessions can reject registration. Verify the icon resource directly.
-                if (tray.IconSource == null && tray.Icon == null)
-                    throw new InvalidOperationException("Tray icon resource did not resolve.");
+                tray.Dispose();
             }
 
             // An embedded .xshd that didn't get embedded is invisible at build time — the app

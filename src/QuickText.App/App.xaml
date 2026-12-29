@@ -10,7 +10,6 @@
             </ResourceDictionary.MergedDictionaries>
             <tb:TaskbarIcon x:Key="Tray"
                         ToolTipText="QuickText"
-                        IconSource="pack://application:,,,/Assets/quicktext.ico"
                         TrayMouseDoubleClick="OnTrayDoubleClick"
                         Visibility="Visible">
             <tb:TaskbarIcon.ContextMenu>
