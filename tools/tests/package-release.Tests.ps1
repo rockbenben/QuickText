@@ -1,6 +1,17 @@
 #Requires -Version 7.4
 $ErrorActionPreference = 'Stop'
 $package = Join-Path $PSScriptRoot '../package-release.ps1'
+# CI builds the application before this check; Debug is also supported locally.
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$fixture = @('Release', 'Debug') | ForEach-Object {
+    Join-Path $repo "src/QuickText.App/bin/$_/net10.0-windows/QuickText.exe"
+} | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (!$fixture) { throw 'Build QuickText before running package validation tests' }
+$version = ([Diagnostics.FileVersionInfo]::GetVersionInfo($fixture).ProductVersion -split '\+', 2)[0]
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Expected a versioned QuickText build, got '$version'" }
+$otherExe = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
+$otherVersion = ([Diagnostics.FileVersionInfo]::GetVersionInfo($otherExe).ProductVersion -split '\+', 2)[0].Trim()
+if ($otherVersion -eq $version) { throw 'The alternate executable must have different version metadata' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ("QuickText packaging test " + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
@@ -10,12 +21,12 @@ try {
             $directory = if ($arch -eq 'x64') { "publish$form" } else { "publish-$arch$form" }
             $directory = Join-Path $publish $directory
             New-Item -ItemType Directory -Path $directory -Force | Out-Null
-            # A minimal PE fixture reaches validation without starting any application.
-            $bytes = [byte[]]::new(256)
-            $bytes[0] = 0x4d; $bytes[1] = 0x5a; $bytes[0x3c] = 0x80
-            $bytes[0x80] = 0x50; $bytes[0x81] = 0x45
+            # Real version metadata, with only the PE machine field changed to reach
+            # the architecture gate. These synthetic binaries are never started.
+            $bytes = [IO.File]::ReadAllBytes($fixture)
+            $machineOffset = [BitConverter]::ToInt32($bytes, 0x3c) + 4
             $machine = if ($arch -eq 'x64') { [byte[]](0x64, 0x86) } else { [byte[]](0x64, 0xaa) }
-            [Array]::Copy($machine, 0, $bytes, 0x84, 2)
+            [Array]::Copy($machine, 0, $bytes, $machineOffset, 2)
             [IO.File]::WriteAllBytes((Join-Path $directory 'QuickText.exe'), $bytes)
             New-Item -ItemType Directory -Path (Join-Path $directory 'resources') | Out-Null
             [IO.File]::WriteAllText((Join-Path $directory 'resources/defaults.json'), '{"fixture":true}')
@@ -23,7 +34,7 @@ try {
     }
     $installer = Join-Path $root 'installer fixture.exe'
     Copy-Item (Join-Path $publish 'publish/QuickText.exe') $installer
-    $arguments = @{ AppName='QuickText'; Tag='v0.0.0'; PublishRoot=$publish; Installer=$installer; OutputDirectory=(Join-Path $root 'output') }
+    $arguments = @{ AppName='QuickText'; Tag="v$version"; PublishRoot=$publish; Installer=$installer; OutputDirectory=(Join-Path $root 'output') }
     function ExpectFailure([string]$message, [hashtable]$extra = @{}) {
         try { & $package @arguments @extra }
         catch {
@@ -36,6 +47,20 @@ try {
     $arguments.Installer = Join-Path $root 'missing installer.exe'
     ExpectFailure 'does not exist'
     $arguments.Installer = $installer
+
+    # A real older build must not be relabeled as a newer release, and a valid
+    # installer must not conceal a mismatched executable in any publish profile.
+    $arguments.Tag = 'v999.999.999'
+    if ($arguments.Tag -eq "v$version") { $arguments.Tag = 'v999.999.998' }
+    ExpectFailure "Expected product version $($arguments.Tag.Substring(1)) in $installer"
+    $arguments.Tag = "v$version"
+    $appExe = Join-Path $publish 'publish/QuickText.exe'
+    $appBytes = [IO.File]::ReadAllBytes($appExe)
+    Copy-Item -LiteralPath $otherExe -Destination $appExe -Force
+    ExpectFailure "Expected product version $version in $appExe"
+    [IO.File]::WriteAllBytes($appExe, $appBytes)
+    if (Test-Path -LiteralPath $arguments.OutputDirectory) { throw 'Version rejection copied release assets' }
+
     ExpectFailure 'Missing published file' @{ RequiredFiles=@('resources/missing.dll') }
     ExpectFailure 'Required file outside profile' @{ RequiredFiles=@('../outside.dll') }
     $armExe = Join-Path $publish 'publish-arm64/QuickText.exe'

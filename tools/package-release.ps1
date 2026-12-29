@@ -17,13 +17,16 @@ if (-not (Test-Path -LiteralPath $PublishRoot -PathType Container)) { throw "Pub
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
 if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { throw "Installer does not exist: $Installer" }
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
-New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-$outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$installerAsset = Join-Path $outputRoot "$AppName-$Tag-setup.exe"
-$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
-if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
-$Installer = $installerAsset
-$assets = @($Installer)
+# Match the actual embedded metadata before creating or replacing any release asset.
+# .NET may append +commit metadata; Inno Setup pads ProductVersion with spaces.
+$expectedVersion = $Tag.Substring(1)
+function Assert-ProductVersion([string]$Path) {
+    $version = ([string]([Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductVersion)).Trim()
+    if (($version -split '\+', 2)[0] -cne $expectedVersion) {
+        throw "Expected product version $expectedVersion in $Path, got '$version'"
+    }
+}
+Assert-ProductVersion $Installer
 $executables = @($Installer)
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in '', '-needs-dotnet10') {
@@ -35,6 +38,7 @@ foreach ($arch in 'x64', 'arm64') {
             if (-not $file.StartsWith([IO.Path]::GetFullPath($directory) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Required file outside profile: $relative" }
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing published file: $file" }
         }
+        Assert-ProductVersion $exe
         $stream = [IO.File]::OpenRead($exe)
         try {
             $reader = [IO.BinaryReader]::new($stream)
@@ -54,6 +58,13 @@ foreach ($arch in 'x64', 'arm64') {
 $signatures = @($executables | Get-AuthenticodeSignature)
 $signedCount = @($signatures | Where-Object Status -eq Valid).Count
 if ($RequireSigning -and $signedCount -ne $executables.Count) { throw 'Configured signing did not produce valid signatures for every executable' }
+
+New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+$outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$installerAsset = Join-Path $outputRoot "$AppName-$Tag-setup.exe"
+$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
+if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
+$assets = @($installerAsset)
 
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in '', '-needs-dotnet10') {
