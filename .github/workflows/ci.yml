@@ -231,7 +231,14 @@ jobs:
         with:
           artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
           path: release-assets
+      - name: Verify the release intent and asset manifest
+        id: release_guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Phase Guard -AppName QuickText -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets
       - name: Compose release body
+        if: steps.release_guard.outputs.preserve_body != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -273,11 +280,6 @@ jobs:
             $body = "**What's new / 更新内容**`n`n" + $notes.TrimEnd() + "`n`n" + $body
           }
           Set-Content -Path release-body.md -Value ($body -replace "`r`n", "`n") -Encoding utf8 -NoNewline
-      - name: Verify the release intent and asset manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: ./tools/publish-release.ps1 -Phase Guard -AppName QuickText -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets
       - name: Upload a release draft
         id: upload
         uses: softprops/action-gh-release@v3
@@ -289,8 +291,8 @@ jobs:
           overwrite_files: false
           fail_on_unmatched_files: true
           files: release-assets/*
-          body_path: release-body.md
-          generate_release_notes: true
+          body_path: ${{ steps.release_guard.outputs.preserve_body != 'true' && 'release-body.md' || '' }}
+          generate_release_notes: ${{ steps.release_guard.outputs.preserve_body != 'true' }}
       - name: Verify the draft, publish and read back
         env:
           GH_TOKEN: ${{ github.token }}

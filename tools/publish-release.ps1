@@ -65,10 +65,16 @@ Assert-ReleaseInventory $local
 Assert-TagCommit
 
 $candidate = [version]$Tag.Substring(1)
+$preserveBody = $false
 $pages = Read-GitHubJson "${endpoint}?per_page=100" --paginate --slurp
 foreach ($page in $pages) {
     foreach ($release in $page) {
-        if ($release.draft) { continue }
+        if ($release.draft) {
+            if ($release.tag_name -ceq $Tag -and -not [string]::IsNullOrWhiteSpace($release.body)) {
+                $preserveBody = $true
+            }
+            continue
+        }
         if ($release.tag_name -ceq $Tag) { throw "$Tag is already public; use a new version" }
         if (!$release.prerelease -and $release.tag_name -cmatch '^v\d+\.\d+\.\d+$' -and
             [version]$release.tag_name.Substring(1) -gt $candidate) {
@@ -76,7 +82,12 @@ foreach ($page in $pages) {
         }
     }
 }
-if ($Phase -eq 'Guard') { return }
+if ($Phase -eq 'Guard') {
+    # A same-tag custom draft is the authoritative release note. Let the upload
+    # action retain it instead of supplying a replacement or auto-generated notes.
+    if ($env:GITHUB_OUTPUT) { "preserve_body=$($preserveBody.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT }
+    return
+}
 if (!$ReleaseId) { throw 'Publish requires a verified upload release ID' }
 $draft = Read-GitHubJson "$endpoint/$ReleaseId"
 if ([string]$draft.id -cne $ReleaseId -or $draft.tag_name -cne $Tag -or
