@@ -109,7 +109,7 @@ jobs:
         shell: pwsh
         run: |
           # Chocolatey currently delivers 6.7.1; 6.7.4 fixes Pascal COM reference
-          # lifetime bugs affecting the startup-cleanup fixture on patched Windows.
+          # lifetime bugs that can affect COM automation on patched Windows.
           # Use the verified upstream 6.7.4 release in portable mode rather than
           # the preinstalled compiler. The hash is published with the release asset.
           $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'

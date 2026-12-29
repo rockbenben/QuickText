@@ -60,7 +60,8 @@ var
   Profiles: TArrayOfString;
   I: Integer;
   CurrentProfileFound: Boolean;
-  Shell, Shortcut, Scheduler, Definition, Action: Variant;
+  Scheduler, Definition, Action: Variant;
+  TaskObject: IUnknown;
 begin
   if Step <> usUninstall then Exit;
   Executable := ExpandConstant('{app}\QuickText.exe');
@@ -86,19 +87,13 @@ begin
   Require(RegQueryStringValue(HKCU, '$key', 'QuickText', Stored) and
     (Stored = '"' + OtherCopy + '" --autostart'), 'Run cleanup removed another copy.');
 
-  Log('Fixture: create shortcut for another copy.');
-  Shell := CreateOleObject('WScript.Shell');
-  Path := ExpandConstant('{app}\QuickText.lnk');
-  Shortcut := Shell.CreateShortcut(Path);
-  Shortcut.TargetPath := OtherCopy;
-  Shortcut.Arguments := '--autostart';
-  Shortcut.Save();
+  Path := ExpandConstant('{app}\OtherQuickText.lnk');
+  Require(FileExists(Path), 'The other-copy shortcut fixture is missing.');
   Log('Fixture: inspect and preserve another copy shortcut.');
   RemoveStartupShortcut(Path, Executable);
   Require(FileExists(Path), 'Shortcut cleanup removed another copy.');
-  Shortcut := Shell.CreateShortcut(Path);
-  Shortcut.TargetPath := Executable;
-  Shortcut.Save();
+  Path := ExpandConstant('{app}\QuickText.lnk');
+  Require(FileExists(Path), 'The matching shortcut fixture is missing.');
   Log('Fixture: inspect and remove this copy shortcut.');
   RemoveStartupShortcut(Path, Executable);
   Require(not FileExists(Path), 'Shortcut cleanup missed the deleted application.');
@@ -109,7 +104,8 @@ begin
   Require(OwnsStartupTask('QuickText.' + '$sid', '', LegacyTaskDescription), 'The legacy task must be recognized.');
   Require(not OwnsStartupTask('QuickText.other', '', LegacyTaskDescription), 'Unrelated task names must survive.');
   Log('Fixture: connect to Task Scheduler COM service.');
-  Scheduler := CreateOleObject('Schedule.Service');
+  TaskObject := CreateComObject(StringToGUID('{0F87369F-A4E5-4CFC-BD3E-73E6154572DD}'));
+  Scheduler := IDispatch(TaskObject);
   Scheduler.Connect();
   Log('Fixture: create an unregistered task definition.');
   Definition := Scheduler.NewTask(0);
@@ -145,6 +141,50 @@ end;
     $update = Start-Process (Join-Path $root 'fixture.exe') -ArgumentList $flags -WindowStyle Hidden -Wait -PassThru
     if ($update.ExitCode -or (Get-ItemProperty -LiteralPath $registration).DisplayVersion -ne '1.0.1' -or
         (Test-Path -LiteralPath (Join-Path $root 'fresh-default'))) { throw 'Upgrade lost the prior scope or directory' }
+    # Create real Shell links in the disposable fixture directory before running
+    # Inno's uninstaller. Hosted elevated uninstallers can fail to activate the
+    # script-only WScript.Shell COM object; that object is not used by production
+    # shortcut cleanup. Use Windows ShellLink/IPersistFile directly instead.
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+public static class InstallerShortcutFixture {
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int capacity, IntPtr findData, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder value, int capacity);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string value);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder value, int capacity);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string value);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder value, int capacity);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string value);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int command);
+        void SetShowCmd(int command);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder value, int capacity, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string value, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string value, uint reserved);
+        void Resolve(IntPtr hwnd, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string value);
+    }
+    public static void Create(string shortcut, string target) {
+        object link = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046")));
+        try {
+            var shellLink = (IShellLinkW)link;
+            shellLink.SetPath(target);
+            shellLink.SetArguments("--autostart");
+            ((IPersistFile)link).Save(shortcut, true);
+        } finally { Marshal.FinalReleaseComObject(link); }
+    }
+}
+"@
+    [InstallerShortcutFixture]::Create((Join-Path $app 'OtherQuickText.lnk'), (Join-Path $app 'Other\QuickText.exe'))
+    [InstallerShortcutFixture]::Create((Join-Path $app 'QuickText.lnk'), (Join-Path $app 'QuickText.exe'))
     Remove-Item -LiteralPath (Join-Path $app 'QuickText.exe')
     $entry = Get-ItemProperty -LiteralPath $registration
     $uninstaller = $entry.UninstallString.Trim('"')

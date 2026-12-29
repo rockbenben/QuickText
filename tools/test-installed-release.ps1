@@ -76,7 +76,7 @@ $setup = Start-Process $Installer -ArgumentList "$flags /CURRENTUSER /SP- /DIR=`
 if ($setup.ExitCode) { throw "Installer exited $($setup.ExitCode)" }
 $exe = Join-Path $install 'QuickText.exe'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $ExpectedHash) { throw 'Installed executable differs from the published x64 build' }
-& "$PSScriptRoot/test-release-smoke.ps1" -Executable $exe
+& "$PSScriptRoot/test-release-smoke.ps1" -Executable $exe -NoShellTray
 
 $registrations = @(Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' |
     Where-Object { $_.InstallLocation -and $_.InstallLocation.TrimEnd('\') -eq $install })

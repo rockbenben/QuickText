@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Executable)
+param([Parameter(Mandatory)][string]$Executable, [switch]$NoShellTray)
 
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).ProviderPath
@@ -9,6 +9,12 @@ try {
     $temp = (New-Item -Path (Join-Path $sandbox 'temp') -ItemType Directory).FullName
     $data = (New-Item -Path (Join-Path $sandbox 'data') -ItemType Directory).FullName
     $environment = @{ TEMP = $temp; TMP = $temp; APPDATA = $data; LOCALAPPDATA = $data }
+    if ($NoShellTray) {
+        # The non-interactive credential-created test account has no usable
+        # Explorer notification area. Smoke still verifies the tray resource.
+        $environment.WPF_SMOKE_NO_TRAY = '1'
+        Write-Host '::notice::Testing tray resources without live notification registration in the fresh non-interactive installation profile.'
+    }
     $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList '--smoke' -Environment $environment -WindowStyle Hidden -PassThru
     try {
         if (-not $process.WaitForExit(60000)) {
