@@ -17,6 +17,7 @@ if (-not (Test-Path -LiteralPath $PublishRoot -PathType Container)) { throw "Pub
 $PublishRoot = (Resolve-Path -LiteralPath $PublishRoot).Path
 if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) { throw "Installer does not exist: $Installer" }
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
+if ([IO.Path]::GetExtension($Installer) -ine '.exe') { throw "Installer extension must be .exe: $Installer" }
 # Match the actual embedded metadata before creating or replacing any release asset.
 # .NET may append +commit metadata; Inno Setup pads ProductVersion with spaces.
 $expectedVersion = $Tag.Substring(1)
@@ -27,7 +28,7 @@ function Assert-ProductVersion([string]$Path) {
     }
 }
 Assert-ProductVersion $Installer
-$executables = @($Installer)
+$executables = @()
 foreach ($arch in 'x64', 'arm64') {
     foreach ($form in '', '-needs-dotnet10') {
         $profileDirectory = if ($arch -eq 'x64') { "publish$form" } else { "publish-$arch$form" }
@@ -54,16 +55,23 @@ foreach ($arch in 'x64', 'arm64') {
         $executables += $exe
     }
 }
-# Check the exact four applications and installer before packing or hashing.
-$signatures = @($executables | Get-AuthenticodeSignature)
-$signedCount = @($signatures | Where-Object Status -eq Valid).Count
-if ($RequireSigning -and $signedCount -ne $executables.Count) { throw 'Configured signing did not produce valid signatures for every executable' }
-
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $installerAsset = Join-Path $outputRoot "$AppName-$Tag-setup.exe"
-$sameBytes = (Test-Path -LiteralPath $installerAsset -PathType Leaf) -and ((Get-FileHash -LiteralPath $Installer).Hash -eq (Get-FileHash -LiteralPath $installerAsset).Hash)
-if (-not $sameBytes) { Copy-Item -LiteralPath $Installer -Destination $installerAsset -Force }
+# Validate and sign-check the exact bytes that will be promoted, even if the
+# installer was already compiled into its final output path.
+$snapshot = Join-Path $outputRoot (".installer-$([guid]::NewGuid()).exe")
+try {
+    [IO.File]::Copy($Installer, $snapshot)
+    Assert-ProductVersion $snapshot
+    $executables += $snapshot
+    $signatures = @(Get-AuthenticodeSignature -LiteralPath $executables)
+    $signedCount = @($signatures | Where-Object Status -eq Valid).Count
+    if ($RequireSigning -and $signedCount -ne $executables.Count) { throw 'Configured signing did not produce valid signatures for every executable' }
+    [IO.File]::Move($snapshot, $installerAsset, $true)
+} finally {
+    Remove-Item -LiteralPath $snapshot -Force -ErrorAction SilentlyContinue
+}
 $assets = @($installerAsset)
 
 foreach ($arch in 'x64', 'arm64') {
@@ -95,6 +103,7 @@ foreach ($arch in 'x64', 'arm64') {
                     throw "ZIP content mismatch: $relative in $zip"
                 }
             }
+            Assert-ProductVersion (Join-Path $unpacked "$AppName.exe")
             if ($arch -eq 'x64') {
                 # APPDATA alone does not redirect QuickText's default Documents library.
                 New-Item -ItemType File -Path (Join-Path $unpacked 'QuickText.portable') -Force | Out-Null

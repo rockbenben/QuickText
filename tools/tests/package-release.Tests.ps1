@@ -9,7 +9,7 @@ $fixture = @('Release', 'Debug') | ForEach-Object {
 if (!$fixture) { throw 'Build QuickText before running package validation tests' }
 $version = ([Diagnostics.FileVersionInfo]::GetVersionInfo($fixture).ProductVersion -split '\+', 2)[0]
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Expected a versioned QuickText build, got '$version'" }
-$otherExe = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
+$otherExe = Join-Path $PSHOME 'pwsh.exe'
 $otherVersion = ([Diagnostics.FileVersionInfo]::GetVersionInfo($otherExe).ProductVersion -split '\+', 2)[0].Trim()
 if ($otherVersion -eq $version) { throw 'The alternate executable must have different version metadata' }
 $root = Join-Path ([IO.Path]::GetTempPath()) ("QuickText packaging test " + [guid]::NewGuid())
@@ -50,6 +50,11 @@ try {
 
     # A real older build must not be relabeled as a newer release, and a valid
     # installer must not conceal a mismatched executable in any publish profile.
+    $renamedInstaller = Join-Path $root 'installer fixture.msi'
+    Copy-Item -LiteralPath $installer -Destination $renamedInstaller
+    $arguments.Installer = $renamedInstaller
+    ExpectFailure 'Installer extension must be .exe'
+    $arguments.Installer = $installer
     $arguments.Tag = 'v999.999.999'
     if ($arguments.Tag -eq "v$version") { $arguments.Tag = 'v999.999.998' }
     ExpectFailure "Expected product version $($arguments.Tag.Substring(1)) in $installer"
@@ -69,6 +74,18 @@ try {
     ExpectFailure 'Wrong PE architecture'
     [IO.File]::WriteAllBytes($armExe, $original)
     ExpectFailure 'Configured signing did not produce valid signatures' @{ RequireSigning=$true }
+    # Positive control: allow validated snapshot promotion but stop before
+    # archives or smoke. Exercise the source-equals-destination path.
+    function tar { throw 'Fixture archive reached' }
+    $asset = Join-Path $arguments.OutputDirectory "QuickText-v$version-setup.exe"
+    Copy-Item -LiteralPath $installer -Destination $asset -Force
+    $arguments.Installer = $asset
+    $hash = (Get-FileHash -LiteralPath $asset).Hash
+    ExpectFailure 'Fixture archive reached'
+    if ((Get-FileHash -LiteralPath $asset).Hash -ne $hash -or @(Get-ChildItem -LiteralPath $arguments.OutputDirectory -Filter '.installer-*' -Force).Count) {
+        throw 'Validated in-place installer snapshot was not preserved or cleaned up'
+    }
+    $arguments.Installer = $installer
     $tarExecutable = (Get-Command tar -CommandType Application | Select-Object -First 1).Source
     function tar {
         & $tarExecutable @args
@@ -84,6 +101,16 @@ try {
     ExpectFailure 'ZIP content mismatch'
     $corruption = 'inventory'
     ExpectFailure 'ZIP inventory mismatch'
+    # Simulate a concurrent publish replacing a validated profile before staging.
+    # The archive has internally consistent bytes, but must not run stale code.
+    function Get-AuthenticodeSignature {
+        param([string[]]$LiteralPath)
+        $result = @(Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $LiteralPath)
+        Copy-Item -LiteralPath $otherExe -Destination $appExe -Force
+        $result
+    }
+    function tar { & $tarExecutable @args; if ($LASTEXITCODE) { throw 'Fixture archive command failed' } }
+    ExpectFailure "Expected product version $version in *verify-x64*QuickText.exe"
     if (Test-Path (Join-Path $arguments.OutputDirectory 'SHA256SUMS.txt')) { throw 'Failed validation generated checksums' }
 } finally {
     $resolved = [IO.Path]::GetFullPath($root)
