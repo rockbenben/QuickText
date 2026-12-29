@@ -28,15 +28,25 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - name: Verify the .NET 10 build SDK and application TFM
+        shell: pwsh
+        run: |
+          $sdk = dotnet --version
+          if ($LASTEXITCODE -or $sdk -notmatch '^10\.0\.\d+$') { throw "Expected a stable .NET 10 SDK, got $sdk" }
+          Write-Host "Build SDK: $sdk"
+          $tfm = dotnet msbuild src/QuickText.App/QuickText.App.csproj -p:Configuration=Release -getProperty:TargetFramework
+          if ($LASTEXITCODE -or $tfm -notmatch '^net10\.0-windows(?:\d+(?:\.\d+)*)?$') {
+            throw "Expected a .NET 10 Windows target, got $tfm"
+          }
       # --minimum-expected-tests is Microsoft.Testing.Platform's own guard against a silent/partial
       # test run. A floor of 1 only catches zero tests; use a realistic floor so a broken adapter
       # that discovers a handful cannot pass. Raise this when adding tests, never lower it.
       # Do NOT add --nologo here: the .NET 10 SDK doesn't claim that option yet, so it gets forwarded
       # verbatim to the test app and kills the run (exit 5) before a single test is seen.
       - name: Test (Core)
-        run: dotnet test --project tests/QuickText.Core.Tests -c Release --minimum-expected-tests 385
+        run: dotnet test --project tests/QuickText.Core.Tests -c Release --minimum-expected-tests 389
       - name: Test (App)
-        run: dotnet test --project tests/QuickText.App.Tests -c Release --minimum-expected-tests 15
+        run: dotnet test --project tests/QuickText.App.Tests -c Release --minimum-expected-tests 19
       - name: Build (App)
         run: dotnet build src/QuickText.App -c Release --nologo
       - name: Test package validation
@@ -45,8 +55,9 @@ jobs:
       - name: Smoke (parse every window's XAML)
         shell: pwsh
         run: |
-          $exe = Get-ChildItem src/QuickText.App/bin/Release -Recurse -Filter QuickText.exe | Select-Object -First 1
-          if (-not $exe) { Write-Error 'QuickText.exe not found'; exit 1 }
+          $assembly = dotnet msbuild src/QuickText.App/QuickText.App.csproj -p:Configuration=Release -getProperty:TargetPath
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-Item -LiteralPath ([IO.Path]::ChangeExtension($assembly, '.exe'))
           # Portable mode also isolates the library, which otherwise defaults to Documents.
           $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("QuickText-ci-" + [guid]::NewGuid())
           $appDirectory = Join-Path $sandbox 'app'
@@ -63,23 +74,24 @@ jobs:
           Write-Host "smoke: exit=$($p.ExitCode) marker=$ok"
           if (-not $ok -or ($p.ExitCode -and $p.ExitCode -ne 0)) { exit 1 }
 
-  # One file, two jobs: `needs: test` is what makes a red tree unable to produce a release, and it
-  # costs nothing extra because the same run already did the testing. Splitting this into ci.yml +
-  # release.yml would lose that — `needs:` does not reach across workflow files.
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
+  build-release:
+    if: github.ref_type == 'tag'
     needs: test
     runs-on: windows-latest
     timeout-minutes: 20
     env:
       TAG: ${{ github.ref_name }}
     permissions:
-      contents: write        # creating the Release
+      contents: read
       id-token: write        # the attest step below: exchange an OIDC token to sign the provenance
       attestations: write
       artifact-metadata: write
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
+        id: source
         # fetch-depth: 0 for the tags. VersionFromGitTag in the csproj derives the version from
         # `git describe --tags`, and checkout clones shallow WITHOUT tags by default — so the
         # build would silently stamp VersionFallback instead of the release being built.
@@ -89,6 +101,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - name: Check tag
+        shell: pwsh
+        run: |
+          if ($env:TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Expected a stable vX.Y.Z tag: $env:TAG" }
       - name: Install Inno Setup 6
         shell: pwsh
         run: |
@@ -98,23 +114,128 @@ jobs:
           if (-not $version) { throw 'No stable Inno Setup 6.x available' }
           choco install innosetup --version="$version" --allow-downgrade --no-progress -y
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Test installer startup cleanup
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler
+          ./tools/tests/installer-uninstall.ps1 -InnoCompiler $compiler -AllUsers
       - name: Build and verify release packages
         id: package
         shell: pwsh
+        run: ./tools/release.ps1 -Version $env:TAG.Substring(1)
+      - name: Smoke installed application and uninstall
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          INSTALLER: artifacts/release/QuickText-${{ github.ref_name }}-setup.exe
+        shell: pwsh
         run: |
-          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected stable vX.Y.Z tag' }
-          ./tools/release.ps1 -Version $env:RELEASE_TAG.Substring(1)
+          # Exercise the per-user installer in a fresh, non-elevated profile.
+          $stage = Join-Path ([Environment]::GetFolderPath('CommonDocuments')) ("QuickText-" + [guid]::NewGuid())
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $env:INSTALLER -Destination "$stage/setup.exe"
+          Copy-Item -LiteralPath tools/test-installed-release.ps1,tools/test-release-smoke.ps1 -Destination $stage
+          $expected = (Get-FileHash 'src/QuickText.App/bin/Release/publish/QuickText.exe').Hash
+          $name = 'wpf-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA!4') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            $group = Get-LocalGroup -SID 'S-1-5-32-545'
+            if ($user.SID -notin (Get-LocalGroupMember -Group $group).SID) { Add-LocalGroupMember -Group $group -Member $user }
+            icacls $stage /grant "*$($user.SID):(OI)(CI)RX"
+            if ($LASTEXITCODE) { throw 'Could not grant the test account read access' }
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $log = Join-Path $env:RUNNER_TEMP 'installer-smoke'
+            $arguments = '-NoProfile -NonInteractive -File "./test-installed-release.ps1" -Installer "./setup.exe" -ExpectedHash ' + $expected
+            $test = Start-Process (Get-Command pwsh).Source -Credential $credential -LoadUserProfile -WorkingDirectory $stage -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err" -Wait -PassThru
+            Get-Content "$log.out","$log.err"
+            if ($test.ExitCode) { throw "Standard-user installer smoke exited $($test.ExitCode)" }
+          } finally { Remove-LocalUser -SID $user.SID }
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: artifacts/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        id: artifact
+        with:
+          name: release-assets-${{ github.run_attempt }}
+          path: ${{ steps.package.outputs.files }}
+          if-no-files-found: error
+          compression-level: 0
+
+  verify-arm64:
+    needs: build-release
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-release.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
+          path: release-smoke
+      - name: Smoke both native ARM64 packages
+        shell: pwsh
+        working-directory: release-smoke
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected native ARM64 Windows' }
+          Write-Host '::notice::The hosted ARM64 smoke tests the tray resource. Live notification icon registration requires an interactive desktop.'
+          $checksums = Get-Content -LiteralPath SHA256SUMS.txt
+          foreach ($form in '', '-needs-dotnet10') {
+            $zip = "QuickText-$env:TAG-win-arm64$form.zip"
+            $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($checksums -cnotcontains "$hash  $zip") { throw "Checksum mismatch: $zip" }
+            $root = [IO.Directory]::CreateTempSubdirectory('wpf-smoke-').FullName
+            $app = Join-Path $root 'app'
+            Expand-Archive -LiteralPath $zip -DestinationPath $app
+            $temp = (New-Item -ItemType Directory -Path (Join-Path $root 'temp')).FullName
+            $data = (New-Item -ItemType Directory -Path (Join-Path $root 'data')).FullName
+            $environment = @{ TEMP=$temp; TMP=$temp; APPDATA=$data; LOCALAPPDATA=$data; DOTNET_BUNDLE_EXTRACT_BASE_DIR=(Join-Path $root 'bundle'); WPF_SMOKE_NO_TRAY='1' }
+            New-Item -ItemType File -Path (Join-Path $app 'QuickText.portable') -Force | Out-Null
+            $process = Start-Process (Join-Path $app 'QuickText.exe') -ArgumentList '--smoke' -WorkingDirectory $app -Environment $environment -PassThru -WindowStyle Hidden
+            if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Smoke timed out: $zip" }
+            $marker = Join-Path $temp 'quicktext-smoke.txt'
+            $report = if (Test-Path -LiteralPath $marker -PathType Leaf) { (Get-Content -LiteralPath $marker -Raw).Trim() } else { '<missing>' }
+            if ($process.ExitCode -or $report -cne 'OK') {
+              throw "Smoke failed: $zip (exit $($process.ExitCode), marker: $report)"
+            }
+            Write-Host "PASS native ARM64 smoke: $zip (SHA256: $hash)"
+          }
+
+  release:
+    needs: [build-release, verify-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: desktop-release-publication
+      queue: max
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      SOURCE_COMMIT: ${{ needs.build-release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-release.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
+          path: release-assets
       - name: Compose release body
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG
           $notesPath = "docs/release-notes/$tag.md"
           $notes = ''
           if (Test-Path $notesPath) {
@@ -122,8 +243,7 @@ jobs:
             $notes = Get-Content $notesPath -Raw -Encoding utf8
           }
           # Single-quoted here-string, so PowerShell interpolates nothing: the markdown is full of
-          # backticks (the code fence), and the tag expression is expanded by Actions before the
-          # shell ever sees this script.
+          # backticks (the code fence), and tag placeholders are expanded below.
           $tail = @'
           **Which package? / 下载哪个？**
 
@@ -131,8 +251,8 @@ jobs:
           - `QuickText-…-win-arm64.zip` — Self-contained portable for Windows on Arm. / ARM64 自包含便携版。
           - `QuickText-…-win-arm64-needs-dotnet10.zip` — Requires .NET 10 Desktop Runtime for ARM64. / ARM64 框架依赖精简版。
 
-          - `QuickText-${{ github.ref_name }}-win-x64.zip` — .NET runtime included; unzip and run on any Windows 10/11 x64. Take this if you're unsure. / 内含 .NET 运行时，解压即用；拿不准、内网机、离线机、U 盘随身带就选它。
-          - `QuickText-${{ github.ref_name }}-win-x64-needs-dotnet10.zip` — same app without the bundled runtime; needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) installed. / 同一个程序，只是不带运行时；需要电脑上已装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。
+          - `QuickText-__TAG__-win-x64.zip` — .NET runtime included; unzip and run on any Windows 10/11 x64. Take this if you're unsure. / 内含 .NET 运行时，解压即用；拿不准、内网机、离线机、U 盘随身带就选它。
+          - `QuickText-__TAG__-win-x64-needs-dotnet10.zip` — same app without the bundled runtime; needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) installed. / 同一个程序，只是不带运行时；需要电脑上已装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
           **Verify your download / 校验下载** — the exe isn't code-signed. Two ways, pick either: / 程序没有代码签名，两种校验方式任选：
 
@@ -148,62 +268,34 @@ jobs:
           # The CR strip is the other half of that: .gitattributes stores these files as LF, but a
           # Windows checkout can hand back CRLF, and without this the body would mix CRLF (from the
           # notes file) with the LF this script writes.
-          $body = $tail + "`n"
+          $body = $tail.Replace('__TAG__', $tag) + "`n"
           if (-not [string]::IsNullOrWhiteSpace($notes)) {
             $body = "**What's new / 更新内容**`n`n" + $notes.TrimEnd() + "`n`n" + $body
           }
           Set-Content -Path release-body.md -Value ($body -replace "`r`n", "`n") -Encoding utf8 -NoNewline
-      - name: Release
-        # Major-version tag on purpose: `v3` moves with each patch, which is how fixes arrive without
-        # anyone bumping anything. There is no Dependabot; check the major and its release notes
-        # before a release.
-        uses: softprops/action-gh-release@v3
-        with:
-          # The packaging script supplies the installer, four ZIPs and checksums.
-          draft: false
-          make_latest: legacy
-          fail_on_unmatched_files: true
-          files: ${{ steps.package.outputs.files }}
-          # Hand-written notes in docs/release-notes/<tag>.md are optional; GitHub generates
-          # the changelog below whether or not that file exists.
-          # Picking a package happens on the download page, not in the README, so the note has to
-          # ride along with the release. GitHub appends the generated changelog after this body.
-          # No sizes quoted here or in the READMEs: they move with every build and go stale silently,
-          # while the release page shows each asset's actual size right next to its download button.
-          body_path: release-body.md
-          generate_release_notes: true
-      - name: Verify published assets
+      - name: Verify the release intent and asset manifest
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release download "$TAG" --dir downloaded
-          cd downloaded
-          sha256sum --strict -c SHA256SUMS.txt
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Phase Guard -AppName QuickText -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets
+      - name: Upload a release draft
+        id: upload
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ env.SOURCE_COMMIT }}
+          draft: true
+          prerelease: false
+          overwrite_files: false
+          fail_on_unmatched_files: true
+          files: release-assets/*
+          body_path: release-body.md
+          generate_release_notes: true
+      - name: Verify the draft, publish and read back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.upload.outputs.id }}
+        shell: pwsh
+        run: ./tools/publish-release.ps1 -Phase Publish -AppName QuickText -Tag $env:TAG -Commit $env:SOURCE_COMMIT -AssetDirectory release-assets -ReleaseId $env:RELEASE_ID
 
-      # --- winget ------------------------------------------------------------------------------
-      # **清单不归这个仓管** —— 它归 rockbenben/winget-manifests：那边的 apps.json 是唯一源，
-      # 巡检到新 release 就重生成 manifest、往 winget-pkgs 开 PR。这个仓只管把 release 发出去。
-      #
-      # WARNING: **不要再在这里直接提交一份 manifest。** 两条路都往 winget-pkgs 开同一个包的 PR，
-      # 第二个会被当重复拒掉，看起来就像「winget 坏了」。要改清单，改 apps.json 里那一项。
-      #
-      # WHICH ASSET: the SELF-CONTAINED zip, deliberately. winget picks an installer by
-      # architecture / installer type / scope / locale — "bundles the .NET runtime or not" is not
-      # one of those, so shipping both builds in one manifest gives the user no way to choose and
-      # the second entry is simply unreachable. Of the three assets it is also the only viable one:
-      # the bare QuickText.exe has no version in its name and winget requires a unique installer URL
-      # per version. Self-contained over framework-dependent because winget's whole promise is "one
-      # command and it runs", and its audience is exactly the "not sure which to pick" reader the
-      # self-contained build already exists for; a missing runtime would surface as "installs fine,
-      # won't start", which is far worse to diagnose than a larger download.
-      # To switch to the small build later (not a one-way door — users move over on their next
-      # winget upgrade): point the manifest at the -needs-dotnet10 zip and add to it
-      #   Dependencies: { PackageDependencies: [ { PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10 } ] }
-      # (verified present in the winget source; dependency handling is no longer an experimental
-      # winget feature, but old winget clients on user machines still vary).
-      #
-      # 首次收录也走流水线的 PR：上游还没有这个包的 manifest 时，它被当作「新包」，流水线会开
-      # 那个 PR。但社区仓对新包有额外校验，第一次可能要人工跟一下。
+      # rockbenben/winget-manifests owns submission for QuickText.

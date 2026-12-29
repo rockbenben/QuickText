@@ -7,14 +7,23 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $repoRoot
 try {
+    $sdk = dotnet --version
+    if ($LASTEXITCODE -or $sdk -notmatch '^10\.0\.\d+$') { throw "Expected a stable .NET 10 SDK, got $sdk" }
+    Write-Host "Build SDK: $sdk"
     $output = Join-Path $repoRoot 'artifacts/release'
     New-Item -ItemType Directory -Path $output -Force | Out-Null
-    foreach ($arch in 'x64', 'arm64') {
-        foreach ($form in '', '-needs-dotnet10') {
-            $profile = "win-$arch$form"
-            dotnet publish src/QuickText.App -c Release -p:PublishProfile=$profile -p:Version=$Version --nologo
-            if ($LASTEXITCODE) { throw "Publish failed: $profile" }
+    foreach ($p in 'win-x64', 'win-x64-needs-dotnet10', 'win-arm64', 'win-arm64-needs-dotnet10') {
+        $settings = dotnet msbuild src/QuickText.App/QuickText.App.csproj -p:Configuration=Release -p:PublishProfile=$p -p:Version=$Version '-getProperty:TargetFramework,RuntimeIdentifier,SelfContained'
+        if ($LASTEXITCODE) { throw "Publish failed: $p" }
+        $props = (ConvertFrom-Json -InputObject ($settings -join "`n")).Properties
+        $rid = $p -replace '-needs-dotnet10$', ''
+        $selfContained = if ($p -eq $rid) { 'true' } else { 'false' }
+        if ($props.TargetFramework -notmatch '^net10\.0-windows(?:\d+(?:\.\d+)*)?$' -or
+            $props.RuntimeIdentifier -ne $rid -or $props.SelfContained -ne $selfContained) {
+          throw "Profile $p must target .NET 10 Windows with RID $rid and SelfContained=$selfContained. Evaluated properties: $settings"
         }
+        dotnet publish src/QuickText.App/QuickText.App.csproj -c Release -p:PublishProfile=$p -p:Version=$Version --nologo
+        if ($LASTEXITCODE) { throw "Publish failed: $p" }
     }
     if (-not (Test-Path -LiteralPath $InnoCompiler)) {
         $candidates = @(
