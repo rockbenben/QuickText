@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using QuickText.Core.Models;
 
@@ -19,8 +20,12 @@ public sealed class Store
         _writeGate = WriteGates.GetOrAdd(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), _ => new object());
     }
 
-    private static string Fingerprint(string path) => File.Exists(path)
-        ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))) : "missing";
+    private static string Fingerprint(string path)
+    {
+        if (!File.Exists(path)) return "missing";
+        using var file = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(file));
+    }
 
     private void EnsureUnchanged(string path)
     {
@@ -31,16 +36,24 @@ public sealed class Store
     private string ReadObserved(string path)
     {
         var bytes = File.ReadAllBytes(path);
-        _observed[path] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        _observed[path] = Convert.ToHexString(SHA256.HashData(bytes));
         using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 
-    private void WriteObserved(string path, string content)
+    private void WriteObserved<T>(string path, T value)
     {
         EnsureUnchanged(path);
-        AtomicWrite(path, content);
-        _observed[path] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        // Hash the exact UTF-8 bytes being committed without buffering the entire category twice.
+        using var hash = SHA256.Create();
+        using (var file = File.Create(tmp))
+        using (var output = new CryptoStream(file, hash, CryptoStreamMode.Write))
+            JsonSerializer.Serialize(output, value, JsonConfig.Write);
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
+        _observed[path] = Convert.ToHexString(hash.Hash!);
     }
 
     /// <summary>Files skipped or unreadable during library/index reads. Index/category JSON is
@@ -153,15 +166,6 @@ public sealed class Store
         return ReservedCategoryFiles.Contains(file) ? name + "_category.json" : file;
     }
 
-    private static void AtomicWrite(string path, string content)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, content);
-        if (File.Exists(path)) File.Replace(tmp, path, null);
-        else File.Move(tmp, path);
-    }
-
     public LibraryIndex LoadIndex() => LoadIndexCore(reportWarnings: true) ?? new LibraryIndex();
 
     private void EnsureFreshLibrary()
@@ -213,7 +217,7 @@ public sealed class Store
     {
         lock (_writeGate)
         {
-            WriteObserved(IndexPath, JsonSerializer.Serialize(idx, JsonConfig.Write));
+            WriteObserved(IndexPath, idx);
         }
     }
 
@@ -270,6 +274,54 @@ public sealed class Store
         lock (_writeGate) SaveCategoryCore(c);
     }
 
+    /// <summary>Rename a category in place. SaveCategory + DeleteCategory is NOT equivalent:
+    /// SaveCategory appends a name it doesn't know yet at the END of index.json, and DeleteCategory
+    /// then drops the old slot — so the renamed category silently jumps to the bottom of every
+    /// category list, i.e. a rename also destroys the user's drag order. A rename is not a move:
+    /// keep the old entry's position and only change its name/file.</summary>
+    public void RenameCategory(string oldName, Category c)
+    {
+        lock (_writeGate) RenameCategoryCore(oldName, c);
+    }
+
+    private void RenameCategoryCore(string oldName, Category c)
+    {
+        var idx = LoadIndexForWrite();
+        var old = idx.Categories.FirstOrDefault(r => string.Equals(r.Name, oldName, StringComparison.Ordinal));
+        if (old != null && string.Equals(old.Name, c.Name, StringComparison.Ordinal))
+        {
+            SaveCategoryCore(c);   // same name: an ordinary update, nothing to reposition
+            return;
+        }
+        // Nothing indexed to move (a category created but never saved), or the target name is
+        // already taken: keep the old add/update + delete semantics rather than guess.
+        if (old == null || idx.Categories.Any(r => string.Equals(r.Name, c.Name, StringComparison.Ordinal)))
+        {
+            SaveCategoryCore(c);
+            if (old != null) DeleteCategoryCore(oldName);
+            return;
+        }
+
+        // Same write order SaveCategoryCore uses (category file, then index), but on ONE index
+        // object: the entry keeps its slot instead of being deleted and re-appended.
+        var staleFile = old.File;
+        var file = UniqueFileFor(c.Name, idx);
+        var categoryPath = Path.Combine(_root, file);
+        if (_unreadableCategories.Contains(categoryPath))
+            throw new InvalidDataException("Cannot overwrite an unreadable category: " + file);
+        WriteObserved(categoryPath, c.Snippets);
+        old.Name = c.Name;
+        old.File = file;
+        old.Color = c.Color;
+        SaveIndex(idx);
+        if (TryResolveCategoryFile(staleFile, out var stale))
+        {
+            try { if (File.Exists(stale)) File.Delete(stale); }
+            catch { /* the index no longer references it; a stale copy is harmless */ }
+            ForgetObserved(stale);
+        }
+    }
+
     private void SaveCategoryCore(Category c)
     {
         var idx = LoadIndexForWrite();
@@ -293,8 +345,7 @@ public sealed class Store
         }
         var categoryPath = Path.Combine(_root, file);
         if (_unreadableCategories.Contains(categoryPath)) throw new InvalidDataException("Cannot overwrite an unreadable category: " + file);
-        WriteObserved(categoryPath,
-            JsonSerializer.Serialize(c.Snippets, JsonConfig.Write));
+        WriteObserved(categoryPath, c.Snippets);
         if (existing == null)
         {
             idx.Categories.Add(new CategoryRef { Name = c.Name, File = file, Color = c.Color });
@@ -352,10 +403,19 @@ public sealed class Store
             if (TryResolveCategoryFile(refi.File, out var categoryPath)) EnsureUnchanged(categoryPath);
             idx.Categories.Remove(refi);
             SaveIndex(idx);
-            if (TryResolveCategoryFile(refi.File, out var path) && File.Exists(path))
-                File.Delete(path);
+            if (TryResolveCategoryFile(refi.File, out var path))
+            {
+                if (File.Exists(path)) File.Delete(path);
+                ForgetObserved(path);
+            }
         }
     }
+
+    /// <summary>Stop treating a file this store itself deleted as an external change. The recorded
+    /// hash outliving the file made a reused name fail: delete a category and create one with the
+    /// same name in the same session, and the new save compares the old hash against a now-missing
+    /// file and reports a sync conflict instead of writing.</summary>
+    private void ForgetObserved(string path) => _observed.Remove(path);
 
     // ---------- trash (soft delete) ----------
     public const int TrashRetentionDays = 30;
@@ -407,11 +467,13 @@ public sealed class Store
     {
         lock (_writeGate)
         {
-            WriteObserved(TrashPath, JsonSerializer.Serialize(entries, JsonConfig.Write));
+            WriteObserved(TrashPath, entries);
         }
     }
 
-    public void ValidateBackup()
+    public void ValidateBackup() => ReadValidatedBackup();
+
+    public List<Category> ReadValidatedBackup()
     {
         if (!HasLibrary) throw new InvalidDataException("Backup has no index.json.");
         var cats = LoadAll(strict: true);
@@ -423,6 +485,7 @@ public sealed class Store
         foreach (var sn in snippets.Concat(ReadTrash().Select(t => t.Snippet)).Where(s => s.IsImage))
             if (ResolveImage(sn.ImagePath) is not { } image || !File.Exists(image))
                 throw new InvalidDataException("Missing or unsafe image: " + sn.ImagePath);
+        return cats;
     }
 
     public List<Category> ImportBackup(string source)
@@ -434,8 +497,7 @@ public sealed class Store
             // Keep the rollback point until the copied library is readable as a whole.
             FileTreeCopy.CopyWithRollback(source, _root, () =>
             {
-                ValidateBackup();
-                imported = LoadAll(strict: true);
+                imported = ReadValidatedBackup();
             });
             return imported!;
         }

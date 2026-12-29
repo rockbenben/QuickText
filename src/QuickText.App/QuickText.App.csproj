@@ -45,7 +45,7 @@
     <!-- Fallback only. A source build takes the version from the newest git tag (target below),
          and CI passes -p:Version= from the tag it is building; this literal is what's left when
          neither applies — a .zip of the sources with no .git in it. -->
-    <VersionFallback>1.4.2</VersionFallback>
+    <VersionFallback>1.5.1</VersionFallback>
     <Version>$(VersionFallback)</Version>
     <Product>QuickText</Product>
     <Authors>rockbenben</Authors>
@@ -72,10 +72,11 @@
     version is cosmetic, never a reason to fail a build.
 
     IgnoreExitCode, not ContinueOnError: the latter only demotes the failure to a warning, and
-    having no tags is CI's normal state rather than an anomaly — actions/checkout clones shallow
-    without tags and ci.yml's build step passes no -p:Version, so every run logged two MSB3073
-    warnings (measured). The exit code is still read through _GitTagExit, so the logic is
-    unchanged; it just stops reporting the normal case as a problem.
+    a source tree without tags (a source zip, a shallow local clone) is a normal case rather
+    than an anomaly — CI's build jobs now fetch full history (`fetch-depth: 0`) and the release
+    passes `-p:Version`, but an untagged source build still hits this path and used to log two
+    MSB3073 warnings (measured). The exit code is still read through _GitTagExit, so the logic
+    is unchanged; it just stops reporting the normal no-tag case as a problem.
   -->
   <Target Name="VersionFromGitTag" BeforeTargets="GetAssemblyVersion" Condition="'$(Version)' == '$(VersionFallback)'">
     <Exec Command="git describe --tags --abbrev=0" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">

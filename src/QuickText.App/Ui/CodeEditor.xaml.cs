@@ -19,6 +19,7 @@ namespace QuickText.App.Ui;
 /// </summary>
 public partial class CodeEditor : UserControl, IBodyEditorSurface
 {
+    EditorTools IBodyEditorSurface.Toolbar => Tools;
     private IReadOnlyList<TokenSpan> _spans = Array.Empty<TokenSpan>();
     private bool _useVariables;
     private int _lineCount = 1, _charCount, _varsOffTokenCount;
@@ -30,7 +31,10 @@ public partial class CodeEditor : UserControl, IBodyEditorSurface
     public CodeEditor()
     {
         InitializeComponent();
+        Tools.Attach(this);
 
+        // Leave space between the gutter divider and the first character, as in plain text.
+        Editor.TextArea.LeftMargins.Add(new Border { Width = 8 });
         Editor.Options.EnableHyperlinks = false;
         Editor.Options.EnableEmailHyperlinks = false;
         Editor.Options.HighlightCurrentLine = true;
@@ -150,6 +154,24 @@ public partial class CodeEditor : UserControl, IBodyEditorSurface
 
     public Func<string, bool>? SnippetExists { get; set; }
 
+    public int SelectionStart => Editor.SelectionStart;
+    public int SelectionLength => Editor.SelectionLength;
+
+    public void SelectRange(int start, int length)
+    {
+        int size = Editor.Document.TextLength;
+        start = Math.Clamp(start, 0, size);
+        Editor.Select(start, Math.Clamp(length, 0, size - start));
+        if (Editor.IsLoaded) Editor.TextArea.Caret.BringCaretToView();
+    }
+
+    public void ReplaceSelection(string text)
+    {
+        int start = SelectionStart;
+        Editor.SelectedText = text;
+        SelectRange(start + text.Length, 0);
+    }
+
     public void FocusEditor() => Editor.TextArea.Focus();
 
     // ---------- code-editor specifics ----------
@@ -179,6 +201,7 @@ public partial class CodeEditor : UserControl, IBodyEditorSurface
         _spans = _useVariables
             ? PlaceholderScanner.Scan(text, SnippetExists, null, LocalizationService.Instance.Culture)
             : Array.Empty<TokenSpan>();
+        Tools.Refresh(_spans);
         _lineCount = BodyStatus.LogicalLineCount(text);
         _charCount = BodyStatus.CharCount(text);
         _varsOffTokenCount = BodyStatus.CountTokensForVarsOff(text);
@@ -194,7 +217,7 @@ public partial class CodeEditor : UserControl, IBodyEditorSurface
     }
 
     private void UpdateStatus() =>
-        Status.Text = BodyStatus.Compose(Editor.Text, Editor.CaretOffset, _lineCount, _charCount,
+        Tools.Status.Text = BodyStatus.Compose(Editor.Text, Editor.CaretOffset, _lineCount, _charCount,
                                          _varsOffTokenCount, _useVariables, _spans);
 
     // ---------- hover tooltip ----------

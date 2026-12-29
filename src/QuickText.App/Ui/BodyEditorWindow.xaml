@@ -5,40 +5,47 @@
         Height="640" Width="900" MinWidth="420" MinHeight="320"
         ShowInTaskbar="False"
         Background="{DynamicResource Brush.WinBg}" FontFamily="{StaticResource Font.Ui}">
-    <Border Style="{StaticResource SetCard}" Margin="16">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- Whichever editor is active gets dropped in here; only one exists at a time. -->
-            <ContentControl Grid.Row="0" x:Name="EditorHost"/>
-
-            <Grid Grid.Row="1" Margin="0,14,0,0">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock VerticalAlignment="Center" Margin="2,0,8,0" FontSize="12.5"
-                               Foreground="{DynamicResource Brush.TextMuted}"
-                               Text="{Binding [Manager.CodeFormat], Source={x:Static app:LocProxy.Instance}}"/>
-                    <ComboBox x:Name="CodeFormatBox" Width="180" VerticalAlignment="Center"
-                              Style="{StaticResource DarkComboBox}"
-                              SelectionChanged="OnCodeFormatChanged"/>
-                    <TextBlock x:Name="LongLineNotice" VerticalAlignment="Center" Margin="10,0,0,0"
-                               FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
-                               Visibility="Collapsed"
-                               Text="{Binding [Manager.LongLinePlainText], Source={x:Static app:LocProxy.Instance}}"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource SetCard}">
+            <ContentControl x:Name="EditorHost"/>
+        </Border>
+        <StackPanel Grid.Row="1" Margin="0,12,0,0">
+            <TextBlock x:Name="LongLineNotice" Margin="2,0,0,8" TextWrapping="Wrap"
+                       FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
+                       Visibility="Collapsed"
+                       Text="{Binding [Manager.LongLinePlainText], Source={x:Static app:LocProxy.Instance}}"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <WrapPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Grid Margin="0,3,16,3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CodeFormatLabel" VerticalAlignment="Center" Margin="2,0,8,0"
+                                   FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
+                                   Text="{Binding [Manager.CodeFormat], Source={x:Static app:LocProxy.Instance}}"/>
+                        <ComboBox Grid.Column="1" x:Name="CodeFormatBox" Width="150" VerticalAlignment="Center"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=CodeFormatLabel}"
+                                  AutomationProperties.Name="{Binding [Manager.CodeFormat], Source={x:Static app:LocProxy.Instance}}"
+                                  Style="{StaticResource DarkComboBox}"/>
+                    </Grid>
                     <CheckBox x:Name="WrapToggle" Style="{StaticResource DarkCheckBox}"
-                              VerticalAlignment="Center" Margin="0,0,18,0"
+                              VerticalAlignment="Center" Margin="0,3"
                               Checked="OnWrapToggled" Unchecked="OnWrapToggled"
                               Content="{Binding [Manager.Wrap], Source={x:Static app:LocProxy.Instance}}"/>
-                    <Button MinWidth="100" Padding="18,8" Style="{StaticResource DarkButtonPrimary}"
-                            Click="OnDone" IsDefault="False"
-                            Content="{Binding [Manager.Done], Source={x:Static app:LocProxy.Instance}}"/>
-                </StackPanel>
+                </WrapPanel>
+                <Button Grid.Column="1" MinWidth="84" Padding="16,8" Style="{StaticResource DarkButtonPrimary}"
+                        VerticalAlignment="Center" Click="OnDone" IsDefault="False"
+                        Content="{Binding [Manager.Done], Source={x:Static app:LocProxy.Instance}}"/>
             </Grid>
-        </Grid>
-    </Border>
+        </StackPanel>
+    </Grid>
 </Window>

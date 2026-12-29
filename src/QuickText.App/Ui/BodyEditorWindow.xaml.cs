@@ -29,10 +29,8 @@ public partial class BodyEditorWindow : Window
     /// Manager can write them back unconditionally without a special case.</summary>
     public bool Committed { get; private set; } = true;
 
-    private IBodyEditorSurface _surface = null!;
-    private bool _loadingLanguages;      // suppress SelectionChanged while filling the ComboBox
-    private bool _useVariables;
-    private Func<string, bool>? _snippetExists;
+    private IBodyEditorSurface Surface => (IBodyEditorSurface)EditorHost.Content;
+    private readonly bool _useVariables;
 
     /// <summary>The <c>codeFormat</c> ctor argument, verbatim. An id this build doesn't recognise
     /// (hand-edited, or written by a newer version) must survive an open/close round trip
@@ -40,9 +38,6 @@ public partial class BodyEditorWindow : Window
     /// and that fallback must not overwrite what was actually stored. Only OnCodeFormatChanged
     /// (an explicit user action) is allowed to replace ResultCodeFormat after construction.</summary>
     private readonly string _incomingCodeFormat;
-
-    /// <summary>Text as it was when this window opened — the other half of the dirty check.</summary>
-    private readonly string _incomingText;
 
     public BodyEditorWindow() : this("", "", false, 0, 0, null) { }
 
@@ -57,9 +52,8 @@ public partial class BodyEditorWindow : Window
 
         var settings = AppState.Current.Settings;
         _useVariables = useVariables;
-        _snippetExists = name => AppState.Current.SnippetForNesting(name) != null;
         _incomingCodeFormat = codeFormat ?? "";
-        _incomingText = body ?? "";
+        ResultText = body ?? "";
         ResultCodeFormat = _incomingCodeFormat;
 
         // Guess, but never write: only when the snippet has no format set do we ask the detector
@@ -72,39 +66,21 @@ public partial class BodyEditorWindow : Window
             ? CodeFormatDetector.Detect(body)
             : _incomingCodeFormat;
 
-        _loadingLanguages = true;
         foreach (var lang in CodeLanguages.All)
             CodeFormatBox.Items.Add(lang.IsPlainText
                 ? LocalizationService.Instance["Manager.CodeFormat.PlainText"]
                 : lang.DisplayName);
-        // Rendering only: an unrecognised incoming id, or a detected-but-not-stored id, falls back
-        // to / selects its row here, without _loadingLanguages ever being false in between, so
-        // OnCodeFormatChanged never treats this as a user edit.
-        CodeFormatBox.SelectedIndex = IndexOfCodeFormat(CodeLanguages.ById(renderCodeFormat).Id);
-        _loadingLanguages = false;
-
-        // AFTER SwapSurface: assigning IsChecked synchronously raises Checked/Unchecked, and that
-        // handler reaches into _surface — which does not exist yet at this point in the ctor.
-        SwapSurface(CodeLanguages.ById(renderCodeFormat).Id, body ?? "", caret, selectionLength);
+        // Subscribe after selecting the rendering fallback so it cannot overwrite the stored id.
+        var language = CodeLanguages.ById(renderCodeFormat);
+        CodeFormatBox.SelectedIndex = IndexOfCodeFormat(language.Id);
+        SwapSurface(language.Id, ResultText, caret, selectionLength);
+        CodeFormatBox.SelectionChanged += OnCodeFormatChanged;
         WrapToggle.IsChecked = settings.EditorWrap;
-        ResultText = _surface.Text;
         ResultCaret = caret;
         ResultSelectionLength = selectionLength;
 
         RestoreSavedBounds(settings);
 
-        Loaded += (_, _) =>
-        {
-            // Selection is only meaningful for BodyEditor — SelectionStart (not CaretIndex)
-            // carries the caret AND the selection in one move there. CodeEditor has no selection
-            // concept in IBodyEditorSurface, so it only ever gets the caret (set in SwapSurface).
-            if (_surface is BodyEditor be)
-            {
-                be.SelectionStart = Math.Clamp(caret, 0, be.Text.Length);
-                be.SelectionLength = Math.Clamp(selectionLength, 0, be.Text.Length - be.SelectionStart);
-            }
-            _surface.FocusEditor();
-        };
         Closing += OnClosing;
     }
 
@@ -129,60 +105,49 @@ public partial class BodyEditorWindow : Window
     private void SwapSurface(string languageId, string text, int caret, int selectionLength)
     {
         var settings = AppState.Current.Settings;
-        bool longLineFallback = !CodeLanguages.ById(languageId).IsPlainText
+        bool plainText = CodeLanguages.ById(languageId).IsPlainText;
+        bool longLineFallback = !plainText
             && CodeFormatDetector.LongestLineLength(text) > CodeFormatDetector.MaxLineLengthForCode;
         LongLineNotice.Visibility = longLineFallback ? Visibility.Visible : Visibility.Collapsed;
 
-        if (CodeLanguages.ById(languageId).IsPlainText || longLineFallback)
+        // Keep the document, undo history and viewport when only the highlighting changes.
+        if (!plainText && !longLineFallback && EditorHost.Content is CodeEditor current)
         {
-            var plain = new BodyEditor
-            {
-                ShowStatusBar = true,
-                UseVariables = _useVariables,
-                SnippetExists = _snippetExists,
-                WrapText = settings.EditorWrap,
-                ShowLineNumbers = true,          // always on in the enlarged window
-            };
-            plain.Text = text;
-            plain.SelectionStart = Math.Clamp(caret, 0, text.Length);
-            plain.SelectionLength = Math.Clamp(selectionLength, 0, text.Length - plain.SelectionStart);
-            EditorHost.Content = plain;
-            _surface = plain;
+            current.LanguageId = languageId;
+            current.FocusEditor();
+            return;
         }
-        else
+        if ((plainText || longLineFallback) && EditorHost.Content is BodyEditor existing)
         {
-            var code = new CodeEditor
-            {
-                UseVariables = _useVariables,
-                SnippetExists = _snippetExists,
-                WrapText = settings.EditorWrap,
-            };
-            code.Text = text;
-            code.LanguageId = languageId;
-            code.CaretIndex = Math.Clamp(caret, 0, text.Length);
-            code.Rescan();
-            EditorHost.Content = code;
-            _surface = code;
+            existing.FocusEditor();
+            return;
         }
-        _surface.FocusEditor();
+
+        IBodyEditorSurface surface = plainText || longLineFallback
+            ? new BodyEditor { ShowStatusBar = true, ShowLineNumbers = true }
+            : new CodeEditor();
+        surface.UseVariables = _useVariables;
+        surface.SnippetExists = name => AppState.Current.SnippetForNesting(name) != null;
+        surface.WrapText = settings.EditorWrap;
+        surface.Text = text;
+        if (surface is CodeEditor code) code.LanguageId = languageId;
+        surface.SelectRange(caret, selectionLength);
+        // Scrolling needs the new surface's viewport, available only after layout.
+        ((FrameworkElement)surface).Loaded += (_, _) =>
+        {
+            surface.SelectRange(surface.SelectionStart, surface.SelectionLength);
+            surface.FocusEditor();
+        };
+        EditorHost.Content = surface;
     }
 
     private void OnCodeFormatChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loadingLanguages || _surface == null) return;
         int i = CodeFormatBox.SelectedIndex;
         if (i < 0 || i >= CodeLanguages.All.Count) return;
         var id = CodeLanguages.All[i].Id;
-        if (id == ResultCodeFormat && CodeLanguages.ById(id).IsPlainText == (_surface is BodyEditor)) return;
-
-        // Carry the work across the swap — the text lives in the editor, not in the window.
-        var text = _surface.Text;
-        int caret = _surface.CaretIndex;
         ResultCodeFormat = id;
-        // Reconstructing the surface resets the undo stack, scroll position and selection (only
-        // the caret is carried across, deliberately, above) — a known, accepted consequence of
-        // every format change, not a bug to chase.
-        SwapSurface(id, text, caret, 0);
+        SwapSurface(id, Surface.Text, Surface.SelectionStart, Surface.SelectionLength);
     }
 
     /// <summary>Always centers on the current monitor; only the SIZE is ever remembered (see the
@@ -246,6 +211,7 @@ public partial class BodyEditorWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        if (Surface.Toolbar.HandleKey(e.Key, Keyboard.Modifiers, expanded: true)) { e.Handled = true; return; }
         // Esc just closes: OnClosing runs the same unsaved-changes prompt as every other close
         // path (OK button, the window's own [X]), so Esc gets no special-cased behaviour here.
         if (e.Key == Key.Escape) { Close(); e.Handled = true; }
@@ -263,7 +229,7 @@ public partial class BodyEditorWindow : Window
     {
         // Dirty against what this window OPENED with — not against disk. Text and the code format
         // are the only two things this window can change.
-        bool dirty = !string.Equals(_surface.Text, _incomingText, StringComparison.Ordinal)
+        bool dirty = !string.Equals(Surface.Text, ResultText, StringComparison.Ordinal)
                      || !string.Equals(ResultCodeFormat, _incomingCodeFormat, StringComparison.Ordinal);
         if (dirty)
         {
@@ -275,18 +241,15 @@ public partial class BodyEditorWindow : Window
 
         if (Committed)
         {
-            ResultText = _surface.Text;
-            ResultCaret = _surface.CaretIndex;
-            ResultSelectionLength = _surface is BodyEditor be ? be.SelectionLength : 0;
+            ResultText = Surface.Text;
+            ResultCaret = Surface.SelectionStart;
+            ResultSelectionLength = Surface.SelectionLength;
             // ResultCodeFormat is already current — OnCodeFormatChanged keeps it in step.
         }
         else
         {
             // Discard: hand back exactly what we were given, so the Manager's write-back is a
             // no-op instead of needing its own "was it discarded?" branch.
-            ResultText = _incomingText;
-            ResultCaret = 0;
-            ResultSelectionLength = 0;
             ResultCodeFormat = _incomingCodeFormat;
         }
 
@@ -310,21 +273,12 @@ public partial class BodyEditorWindow : Window
     private void OnWrapToggled(object sender, RoutedEventArgs e)
     {
         bool wrap = WrapToggle.IsChecked == true;
-        ApplyWrap(wrap);
+        Surface.WrapText = wrap;
         var state = AppState.Current;
         if (state.Settings.EditorWrap != wrap)
         {
             state.Settings.EditorWrap = wrap;
             state.SettingsStore.Save(state.Settings);
         }
-    }
-
-    /// <summary><see cref="IBodyEditorSurface"/> deliberately has no WrapText member — the two
-    /// implementations have different wrap semantics (TextWrapping vs WordWrap) — so switch on
-    /// the concrete type here instead of widening the interface.</summary>
-    private void ApplyWrap(bool wrap)
-    {
-        if (_surface is BodyEditor b) b.WrapText = wrap;
-        else if (_surface is CodeEditor c) c.WrapText = wrap;
     }
 }

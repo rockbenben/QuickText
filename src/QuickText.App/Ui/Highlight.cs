@@ -44,8 +44,11 @@ public static class Highlight
         var text = GetText(tb) ?? "";
         var query = (GetQuery(tb) ?? "").Trim();
 
-        tb.Inlines.Clear();
-        var accent = tb.TryFindResource("Brush.Accent") as Brush;
+        // The window query changes while old rows are still bound. A matcher-provided
+        // span is independent of that query, so its runs are already correct.
+        int start = GetStart(tb), length = GetLength(tb);
+        bool hasSpan = start >= 0 && length > 0 && start + length <= text.Length;
+        if (e.Property == QueryProperty && hasSpan) return;
 
         // Render the value in ITS OWN direction so an RTL layout can't re-order the user's text
         // (see Core.BidiText). Set on the TextBlock rather than injected into the string: the
@@ -54,15 +57,17 @@ public static class Highlight
         // extra leading character would accent the wrong run.
         tb.FlowDirection = Core.BidiText.IsRightToLeft(text)
             ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        BuildRuns(tb, text, query, accent);
-    }
+        // Keep plain previews on TextBlock's simple text path.
+        int idx = hasSpan || query.Length == 0 ? -1 : text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+        if (!hasSpan && idx < 0)
+        {
+            tb.Text = text;
+            return;
+        }
 
-    private static void BuildRuns(TextBlock tb, string text, string query, Brush? accent)
-    {
-        // Bindings arrive in no guaranteed order, so every pass re-reads all four values and
-        // rebuilds from scratch — never assume Start landed before or after Text.
-        int start = GetStart(tb), length = GetLength(tb);
-        if (start >= 0 && length > 0 && start + length <= text.Length)
+        tb.Inlines.Clear();
+        var accent = tb.TryFindResource("Brush.Accent") as Brush;
+        if (hasSpan)
         {
             if (start > 0) tb.Inlines.Add(new Run(text.Substring(0, start)));
             tb.Inlines.Add(Accented(text.Substring(start, length), accent));
@@ -70,21 +75,15 @@ public static class Highlight
             return;
         }
 
-        if (query.Length == 0)
-        {
-            tb.Inlines.Add(new Run(text));
-            return;
-        }
-
         int i = 0;
-        while (i < text.Length)
+        while (idx >= 0)
         {
-            int idx = text.IndexOf(query, i, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) { tb.Inlines.Add(new Run(text.Substring(i))); break; }
             if (idx > i) tb.Inlines.Add(new Run(text.Substring(i, idx - i)));
             tb.Inlines.Add(Accented(text.Substring(idx, query.Length), accent));
             i = idx + query.Length;
+            idx = text.IndexOf(query, i, StringComparison.OrdinalIgnoreCase);
         }
+        if (i < text.Length) tb.Inlines.Add(new Run(text.Substring(i)));
     }
 
     private static Run Accented(string s, Brush? accent)

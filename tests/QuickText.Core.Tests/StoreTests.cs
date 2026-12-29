@@ -12,6 +12,22 @@ public class StoreTests : IDisposable
     public void Dispose() { try { Directory.Delete(_root, true); } catch { } }
 
     [Fact]
+    public void Streamed_category_has_identical_utf8_bytes_and_detects_external_edits()
+    {
+        var store = new Store(_root);
+        var category = new Category { Name = "Large", Snippets = { new() { Name = "问候", Body = new string('文', 100_000) + "😀" } } };
+        string path = Path.Combine(_root, "Large.json");
+        store.SaveCategory(category);
+        var expected = System.Text.Json.JsonSerializer.Serialize(category.Snippets, JsonConfig.Write);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(expected), File.ReadAllBytes(path));
+        category.Snippets[0].Body = "second";
+        store.SaveCategory(category);
+        File.AppendAllText(path, " ");
+        Assert.Throws<LibraryChangedException>(() => store.SaveCategory(category));
+        Assert.EndsWith(" ", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void SaveCategory_then_LoadAll_round_trips_body_verbatim()
     {
         var store = new Store(_root);
@@ -137,6 +153,66 @@ public class StoreTests : IDisposable
         Assert.Equal("bodyB", lb.Snippets.Single().Body);
     }
 
+    [Fact]
+    public void RenameCategory_keeps_the_category_in_its_place()
+    {
+        var store = new Store(_root);
+        foreach (var name in new[] { "first", "second", "third" })
+            store.SaveCategory(new Category { Name = name, Snippets = { new Snippet { Id = name, Name = name, Body = name } } });
+        var fileBefore = store.LoadIndex().Categories.Single(r => r.Name == "first").File;
+
+        // Exactly what the Manager's rename does: same snippet list, a new name/color/body.
+        var renamed = store.LoadAll().Single(c => c.Name == "first");
+        renamed.Name = "renamed";
+        renamed.Color = "#123456";
+        renamed.Snippets[0].Body = "changed";
+        store.RenameCategory("first", renamed);
+
+        var index = store.LoadIndex().Categories;
+        Assert.Equal(new[] { "renamed", "second", "third" }, index.Select(r => r.Name));
+        Assert.False(File.Exists(Path.Combine(_root, fileBefore)));   // old file dropped, not orphaned
+        Assert.True(File.Exists(Path.Combine(_root, index[0].File)));
+
+        var loaded = new Store(_root).LoadAll();
+        Assert.Equal(new[] { "renamed", "second", "third" }, loaded.Select(c => c.Name));
+        Assert.Equal("changed", loaded[0].Snippets.Single().Body);
+        Assert.Equal("#123456", loaded[0].Color);
+        Assert.Empty(new Store(_root).LoadWarnings);
+    }
+
+    [Fact]
+    public void A_deleted_category_name_can_be_created_again_in_the_same_session()
+    {
+        var store = new Store(_root);
+        store.SaveCategory(new Category { Name = "A", Snippets = { new Snippet { Id = "old", Name = "old", Body = "1" } } });
+        store.LoadAll();                 // the Manager's load records the file's hash
+        store.DeleteCategory("A");
+
+        // Delete the wrong category, then create one with that name again — the old hash for the
+        // removed A.json must not read as an external change.
+        store.SaveCategory(new Category { Name = "A", Snippets = { new Snippet { Id = "new", Name = "new", Body = "2" } } });
+
+        var one = Assert.Single(store.LoadAll());
+        Assert.Equal("A", one.Name);
+        Assert.Equal("2", one.Snippets.Single().Body);
+        Assert.Empty(new Store(_root).LoadWarnings);
+    }
+
+    [Fact]
+    public void A_renamed_categorys_old_name_can_be_created_again_in_the_same_session()
+    {
+        var store = new Store(_root);
+        store.SaveCategory(new Category { Name = "Old", Snippets = { new Snippet { Id = "s", Name = "s", Body = "1" } } });
+        var moved = store.LoadAll().Single();
+        moved.Name = "New";
+        store.RenameCategory("Old", moved);   // drops the old category's file
+
+        store.SaveCategory(new Category { Name = "Old", Snippets = { new Snippet { Id = "n", Name = "n", Body = "2" } } });
+
+        var names = new Store(_root).LoadAll().Select(c => c.Name).ToList();
+        Assert.Equal(new[] { "New", "Old" }, names);
+    }
+
     // Sync-drive users (坚果云/OneDrive/NAS) get a full-library diff if every existing snippet
     // sprouts a new field. A snippet that never picked a code format must serialize byte-identical
     // to before this feature existed.
@@ -260,6 +336,25 @@ public class StoreTests : IDisposable
             Assert.True(File.Exists(Path.Combine(_root, refi.File)));
         }
         finally { try { File.Delete(outside); } catch { } }
+    }
+
+    [Fact]
+    public void RenameCategory_never_deletes_a_file_outside_the_library()
+    {
+        var outside = OutsidePath(".json");
+        File.WriteAllText(outside, "keep me");
+        try
+        {
+            WriteIndex(("evil", Path.Combine("..", Path.GetFileName(outside))));
+            var store = new Store(_root);
+            var cat = new Category { Name = "safe", Snippets = { new Snippet { Id = "x", Name = "n", Body = "b" } } };
+
+            store.RenameCategory("evil", cat);
+
+            Assert.True(File.Exists(outside));
+            Assert.Equal(new[] { "safe" }, store.LoadIndex().Categories.Select(r => r.Name));
+        }
+        finally { File.Delete(outside); }
     }
 
     [Fact]

@@ -28,9 +28,9 @@
                              AutomationProperties.Name="{Binding [Manager.Body], Source={x:Static app:LocProxy.Instance}}"
                              Foreground="{DynamicResource Brush.TextPrimary}"
                              CaretBrush="{DynamicResource Brush.Accent}"
-                             SelectionBrush="{DynamicResource Brush.Accent}"
-                             Padding="9,7" FontFamily="{StaticResource Font.Mono}" FontSize="13"
-                             AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                             SelectionBrush="{DynamicResource Brush.Accent}" SelectionOpacity="0.55"
+                             Padding="9,7" FontFamily="{StaticResource Font.Mono}" FontSize="14"
+                             IsInactiveSelectionHighlightEnabled="True" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top"
                              VerticalScrollBarVisibility="Auto"
                              HorizontalScrollBarVisibility="Disabled"/>
@@ -38,9 +38,6 @@
             </Grid>
         </Border>
 
-        <TextBlock Grid.Row="1" x:Name="Status" Margin="4,6,4,0"
-                   FontFamily="{StaticResource Font.Ui}" FontSize="11.5"
-                   Foreground="{DynamicResource Brush.TextFaint}"
-                   TextTrimming="CharacterEllipsis"/>
+        <ui:EditorTools Grid.Row="1" x:Name="Tools" Margin="2,5,0,0"/>
     </Grid>
 </UserControl>

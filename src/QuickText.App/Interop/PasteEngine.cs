@@ -212,7 +212,7 @@ public static class PasteEngine
     }
 
     /// <summary>Returns true when the Ctrl+V was actually dispatched (callers may arm undo on it).</summary>
-    public static bool Paste(string text, bool restoreClipboard, bool autoSend = false, int caretFromEnd = 0, IntPtr target = default)
+    public static bool Paste(string text, bool restoreClipboard, bool autoSend = false, int caretFromEnd = 0, IntPtr target = default, Action<bool>? enterCompleted = null)
     {
         if (target == IntPtr.Zero) target = GetForegroundWindow();
         if (target == IntPtr.Zero || GetForegroundWindow() != target) return false;
@@ -260,15 +260,7 @@ public static class PasteEngine
         // where caretFromEnd is 0); this guard only covers the mid-body case redundantly.
         else if (autoSend && caretFromEnd == 0)
         {
-            // Let the paste land first, then press Enter to send in the target app.
-            System.Threading.Tasks.Task.Delay(90).ContinueWith(_ =>
-            {
-                Application.Current?.Dispatcher.Invoke(() => ForegroundTarget.TrySend(target, GetForegroundWindow, () =>
-                {
-                    var enter = new[] { Key(VK_RETURN, false), Key(VK_RETURN, true) };
-                    SendInput((uint)enter.Length, enter, System.Runtime.InteropServices.Marshal.SizeOf<INPUT>());
-                }));
-            });
+            ScheduleEnter(target, enterCompleted);
         }
 
         if (restoreClipboard && original != null)
@@ -317,7 +309,7 @@ public static class PasteEngine
         image != null && SetClipboardImageWithRetry(image);
 
     public static bool PasteImage(System.Windows.Media.Imaging.BitmapSource image, bool autoSend = false,
-        bool restoreClipboard = false, IntPtr target = default)
+        bool restoreClipboard = false, IntPtr target = default, Action<bool>? enterCompleted = null)
     {
         if (target == IntPtr.Zero) target = GetForegroundWindow();
         if (target == IntPtr.Zero || GetForegroundWindow() != target) return false;
@@ -342,17 +334,7 @@ public static class PasteEngine
             return false;
         }
 
-        if (autoSend)
-        {
-            System.Threading.Tasks.Task.Delay(90).ContinueWith(_ =>
-            {
-                Application.Current?.Dispatcher.Invoke(() => ForegroundTarget.TrySend(target, GetForegroundWindow, () =>
-                {
-                    var enter = new[] { Key(VK_RETURN, false), Key(VK_RETURN, true) };
-                    SendInput((uint)enter.Length, enter, System.Runtime.InteropServices.Marshal.SizeOf<INPUT>());
-                }));
-            });
-        }
+        if (autoSend) ScheduleEnter(target, enterCompleted);
 
         if (restoreClipboard && original != null)
             // Images can't be content-compared, so gate on the sequence number: restore only if the
@@ -361,6 +343,25 @@ public static class PasteEngine
             // Images are bigger and slower to read than text, so the window is no shorter.
             ScheduleRestore(original, null, RestoreDelayMs(0));
         return true;
+    }
+
+    // Ctrl+V can succeed even when focus changes before Enter. Report only the input
+    // accepted by Windows, never whether a receiving application sent a message.
+    private static void ScheduleEnter(IntPtr target, Action<bool>? completed)
+    {
+        Task.Delay(90).ContinueWith(_ =>
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                bool pressed = false;
+                ForegroundTarget.TrySend(target, GetForegroundWindow, () =>
+                {
+                    var enter = new[] { Key(VK_RETURN, false), Key(VK_RETURN, true) };
+                    pressed = SendInput((uint)enter.Length, enter, System.Runtime.InteropServices.Marshal.SizeOf<INPUT>()) == enter.Length;
+                });
+                completed?.Invoke(pressed);
+            });
+        });
     }
 
     private static bool SetClipboardTextWithRetry(string text)

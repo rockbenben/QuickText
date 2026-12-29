@@ -1,0 +1,57 @@
+<UserControl x:Class="QuickText.App.Ui.EditorTools"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:QuickText.App">
+    <UserControl.Resources>
+        <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource GhostIconButton}">
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <DockPanel x:Name="Actions">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="Insert" Style="{StaticResource Tool}" Width="Auto" FontFamily="{StaticResource Font.Mono}"
+                        Foreground="{DynamicResource Brush.AbbrText}" Click="OnInsert"
+                        ToolTip="{Binding [Editor.Insert], Source={x:Static app:LocProxy.Instance}}">
+                    <StackPanel Orientation="Horizontal" Margin="8,0">
+                        <TextBlock Text="{}{ }" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="InsertCaption" Margin="6,0,0,0" FontFamily="{StaticResource Font.Ui}" FontSize="12" Text="{Binding [Editor.Insert], Source={x:Static app:LocProxy.Instance}}"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NextToken" Style="{StaticResource Tool}" Content="&#xE893;" Click="OnNextToken"
+                        ToolTip="{Binding [Editor.NextToken], Source={x:Static app:LocProxy.Instance}}"/>
+                <Button x:Name="Find" Style="{StaticResource Tool}" Width="Auto" Click="OnFind"
+                        ToolTip="{Binding [Editor.Find], Source={x:Static app:LocProxy.Instance}}">
+                    <StackPanel Orientation="Horizontal" Margin="8,0">
+                        <TextBlock Text="&#xE721;" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="FindCaption" Margin="6,0,0,0" FontFamily="{StaticResource Font.Ui}" FontSize="12" Text="{Binding [Editor.Find], Source={x:Static app:LocProxy.Instance}}"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <TextBlock x:Name="Status" Margin="2,0,4,0" VerticalAlignment="Center"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <DockPanel x:Name="Bar" Visibility="Collapsed">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBlock x:Name="Count" Margin="8,0,4,0" FontSize="12" VerticalAlignment="Center"
+                           FlowDirection="LeftToRight" Foreground="{DynamicResource Brush.TextMuted}"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="Previous" Style="{StaticResource Tool}" Content="&#xE70E;" Click="OnPrevious"
+                        ToolTip="{Binding [Editor.Previous], Source={x:Static app:LocProxy.Instance}}"/>
+                <Button x:Name="Next" Style="{StaticResource Tool}" Content="&#xE70D;" Click="OnNext"
+                        ToolTip="{Binding [Editor.Next], Source={x:Static app:LocProxy.Instance}}"/>
+                <Button Style="{StaticResource Tool}" Content="&#xE711;" Click="OnClose"
+                        ToolTip="{Binding [Search.Hint.Close], Source={x:Static app:LocProxy.Instance}}"/>
+            </StackPanel>
+            <TextBlock x:Name="FindLabel" Margin="0,0,8,0" VerticalAlignment="Center"
+                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" MaxWidth="86" TextTrimming="CharacterEllipsis"
+                       Text="{Binding [Editor.Find], Source={x:Static app:LocProxy.Instance}}"/>
+            <TextBox x:Name="Query" AutomationProperties.LabeledBy="{Binding ElementName=FindLabel}" Style="{StaticResource DarkTextBox}" Padding="8,4"
+                     AutomationProperties.Name="{Binding [Editor.Find], Source={x:Static app:LocProxy.Instance}}"
+                     TextChanged="OnQueryChanged" PreviewKeyDown="OnQueryKey"/>
+        </DockPanel>
+    </Grid>
+</UserControl>

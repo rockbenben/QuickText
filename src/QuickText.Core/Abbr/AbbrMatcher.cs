@@ -13,6 +13,7 @@ public sealed class AbbrMatcher
     // Case-insensitive: ";QM" typed with CapsLock on must still trigger the "qm" snippet.
     private Dictionary<string, Snippet> _abbrs = new(StringComparer.OrdinalIgnoreCase);
     private int _maxAbbrLen;
+    public string Prefix { get; private set; } = "";
 
     public AbbrMatcher(int maxBuffer = 32)
     {
@@ -28,6 +29,7 @@ public sealed class AbbrMatcher
     /// </summary>
     public void Rebuild(IEnumerable<Snippet> snippets, string prefix = "")
     {
+        Prefix = prefix;
         _abbrs = new Dictionary<string, Snippet>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in snippets)
             if (!string.IsNullOrEmpty(s.Abbr))
@@ -37,6 +39,14 @@ public sealed class AbbrMatcher
         // window. Keep one extra char so the word-boundary check can still see what preceded it.
         _maxBuffer = _maxAbbrLen == 0 ? _minBuffer : Math.Max(_minBuffer, _maxAbbrLen + 1);
         _buffer.Clear();
+    }
+
+    // A content edit must not promote a shadowed abbreviation over the last winner.
+    public void ReplaceTarget(Snippet previous, Snippet current)
+    {
+        if (previous.Abbr.Length == 0) return;
+        var key = Prefix + previous.Abbr;
+        if (_abbrs.GetValueOrDefault(key) == previous) _abbrs[key] = current;
     }
 
     /// <summary>No triggers registered — callers can skip per-keystroke work entirely.</summary>

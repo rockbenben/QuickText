@@ -10,10 +10,27 @@
         Width="800" Height="620" MinWidth="680" MinHeight="320" ResizeMode="CanResize" MaxHeight="464"
         Background="{DynamicResource Brush.WinBg}" FontFamily="{StaticResource Font.Ui}">
     <Window.Resources>
-        <Style x:Key="SettingsTab" TargetType="TabItem">
+        <ui:SettingsSummaryVisibilityConverter x:Key="SummaryVisibility"/>
+        <Style x:Key="SettingsRail" TargetType="Border">
+            <Setter Property="Width" Value="216"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.Panel}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,0"/>
+        </Style>
+        <Style x:Key="DataHint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="SettingsLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="SettingsTab" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Margin" Value="0,1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}"/>
@@ -22,37 +39,81 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
                         <Border x:Name="TabBorder" Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent" BorderThickness="1" CornerRadius="8"
-                                SnapsToDevicePixels="True">
+                                CornerRadius="7" SnapsToDevicePixels="True">
                             <Grid>
-                                <!-- Accent vertical pill on the leading edge when selected -->
-                                <Border x:Name="ActivePill" Width="3" Height="16" CornerRadius="1.5"
-                                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                                        Margin="1,0,0,0"
+                                <Border x:Name="ActivePill" Width="3" CornerRadius="2"
+                                        HorizontalAlignment="Left" Margin="5,9,0,9"
                                         Background="{DynamicResource Brush.Accent}"
                                         Visibility="Collapsed"/>
-                                <DockPanel Margin="11,9,8,9" VerticalAlignment="Center">
+                                <DockPanel Margin="15,7,8,7">
                                     <TextBlock x:Name="TabIcon" DockPanel.Dock="Left" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets"
-                                               FontSize="13.5" VerticalAlignment="Center" Margin="0,0,9,0"
-                                               Foreground="{TemplateBinding Foreground}"/>
-                                    <TextBlock x:Name="TabText" Text="{TemplateBinding Header}" TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center" FontSize="13" FontWeight="Normal"
-                                               Foreground="{TemplateBinding Foreground}"/>
+                                               FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"
+                                               Foreground="{DynamicResource Brush.TextMuted}"/>
+                                    <StackPanel>
+                                        <TextBlock x:Name="TabText" Text="{TemplateBinding Header}" TextWrapping="Wrap"
+                                                   FontSize="13.5" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"/>
+                                        <TextBlock x:Name="TabSummary"
+                                                   Text="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}"
+                                                   Visibility="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource SummaryVisibility}}"
+                                                   Margin="0,2,0,0" TextWrapping="Wrap" FontSize="12"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"/>
+                                    </StackPanel>
                                 </DockPanel>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger SourceName="TabSummary" Property="Visibility" Value="Collapsed">
+                                <Setter Property="ToolTip" Value="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Brush.RowHover}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+                                <Setter TargetName="TabIcon" Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Brush.CardBg}"/>
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource Brush.Stroke}"/>
+                                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
                                 <Setter TargetName="ActivePill" Property="Visibility" Value="Visible"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
                                 <Setter TargetName="TabIcon" Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
-                                <Setter TargetName="TabText" Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="OutputChoice" TargetType="RadioButton" BasedOn="{StaticResource ChipToggle}">
+            <Setter Property="Margin" Value="0,6,0,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Frame" CornerRadius="8" Padding="12,8"
+                                BorderThickness="1" BorderBrush="{DynamicResource Brush.InputBorder}"
+                                Background="{DynamicResource Brush.InputBg}">
+                            <DockPanel>
+                                <TextBlock x:Name="Icon" Text="{TemplateBinding Content}" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Border DockPanel.Dock="Right" x:Name="Ring" Width="16" Height="16" CornerRadius="8"
+                                        BorderThickness="1" BorderBrush="{DynamicResource Brush.TextFaint}"
+                                        VerticalAlignment="Center" Margin="10,0,0,0">
+                                    <Ellipse x:Name="Dot" Margin="3" Fill="{DynamicResource Brush.Accent}" Visibility="Hidden"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                                               Foreground="{DynamicResource Brush.TextPrimary}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Brush.RowHover}"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -60,22 +121,20 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <DockPanel Margin="20,16,20,16">
-
-        <!-- footer: project link + version (left) and Save (right), docked so both stay visible. TabIndex keeps
-             the fields ahead of Save in the tab order (the bottom-docked footer is declared before
-             the category content). -->
-        <Border DockPanel.Dock="Bottom" Margin="0,14,0,0" Padding="0,12,0,0"
-                BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Brush.Stroke}">
-            <Grid>
-                <!-- GitHub mark + version stamp on left -->
+    <DockPanel>
+        <Grid DockPanel.Dock="Bottom">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource SettingsRail}" Padding="12,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Button Click="OnOpenRepo" VerticalAlignment="Center"
-                            AutomationProperties.Name="GitHub"
+                    <Button x:Name="RepoButton" Click="OnOpenRepo" VerticalAlignment="Center" MinWidth="32" MinHeight="32"
+                            AutomationProperties.Name="QuickText · GitHub" FocusVisualStyle="{StaticResource AppFocusVisual}"
                             Cursor="Hand" ToolTip="https://github.com/rockbenben/QuickText">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border Background="Transparent" Padding="4,4,8,4">
+                                <Border Background="Transparent" Padding="7">
                                     <Path x:Name="mark" Width="17" Height="17" Stretch="Uniform"
                                           Fill="{DynamicResource Brush.TextFaint}"
                                           Data="F1 M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
@@ -91,14 +150,13 @@
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center"
                                FontFamily="{StaticResource Font.Mono}" FontSize="12" Foreground="{DynamicResource Brush.TextMuted}"/>
                 </StackPanel>
-                <Button TabIndex="1" x:Name="SaveButton" Content="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}}"
-                        HorizontalAlignment="Right" MinWidth="104" Padding="18,9"
-                        Style="{StaticResource DarkButtonPrimary}" Click="OnSave"/>
-            </Grid>
-        </Border>
+            </Border>
+            <Button Grid.Column="1" TabIndex="1" x:Name="SaveButton" Content="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}}"
+                    HorizontalAlignment="Right" MinWidth="100" Padding="18,8" Margin="16,12,16,14"
+                    Style="{StaticResource DarkButtonPrimary}" Click="OnSave"/>
+        </Grid>
 
-        <!-- Native tabs provide arrow-key / Ctrl+Tab navigation and UIA selection semantics.
-             Only the selected section scrolls; the title, navigation and Save stay available. -->
+        <!-- Native tabs provide arrow-key / Ctrl+Tab navigation and UIA selection semantics. -->
         <TabControl x:Name="SettingsTabs" TabIndex="0" TabStripPlacement="Left"
                     Background="Transparent" BorderThickness="0"
                     ItemContainerStyle="{StaticResource SettingsTab}">
@@ -106,125 +164,188 @@
                 <ControlTemplate TargetType="TabControl">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="136"/>
-                            <ColumnDefinition Width="18"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                      Focusable="False">
-                            <StackPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0"/>
-                        </ScrollViewer>
-                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="2"
-                                          ContentSource="SelectedContent"/>
+                        <Border Style="{StaticResource SettingsRail}" Padding="12,16,12,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding [Tray.Settings], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                           Margin="6,0,0,10" TextWrapping="Wrap"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              Focusable="False">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.TabIndex="0"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1"
+                                          ContentSource="SelectedContent" Margin="16,16,10,0"/>
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem x:Name="SummonTab" Tag="&#xE765;" Header="{Binding [Settings.SectionSummon], Source={x:Static app:LocProxy.Instance}}">
+            <TabItem x:Name="SummonTab" Tag="&#xE765;" Header="{Binding [Settings.SectionSummon], Source={x:Static app:LocProxy.Instance}}"
+                     AutomationProperties.HelpText="{Binding [Settings.SummarySummon], Source={x:Static app:LocProxy.Instance}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Padding="0,0,6,0">
-                    <Border Style="{StaticResource SetCard}">
-                        <StackPanel>
-                            <ContentControl Margin="0,0,0,14" Style="{StaticResource SetHeader}"
-                                            Content="{Binding [Settings.SectionSummon], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock Text="{Binding [Settings.SummonMode], Source={x:Static app:LocProxy.Instance}}"
-                                       Style="{StaticResource FieldLabel}"/>
-                            <WrapPanel x:Name="SummonModePanel" Margin="0,0,0,4">
-                                <RadioButton GroupName="SummonMode" Style="{StaticResource ChipToggle}" Tag="hotkey" Checked="OnSummonModeChecked"
-                                             Content="{Binding [Settings.SummonModeHotkey], Source={x:Static app:LocProxy.Instance}}"/>
-                                <RadioButton GroupName="SummonMode" Style="{StaticResource ChipToggle}" Tag="tap" Checked="OnSummonModeChecked"
-                                             Content="{Binding [Settings.SummonModeTap], Source={x:Static app:LocProxy.Instance}}"/>
-                            </WrapPanel>
+                    <StackPanel>
+                        <Border Style="{StaticResource SetCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SetHeader}" Text="{Binding [Settings.Hotkey], Source={x:Static app:LocProxy.Instance}}"/>
+                                <WrapPanel x:Name="SummonModePanel" AutomationProperties.Name="{Binding [Settings.SummonMode], Source={x:Static app:LocProxy.Instance}}">
+                                    <RadioButton GroupName="SummonMode" Style="{StaticResource ChipToggle}" Tag="hotkey" Checked="OnSummonModeChecked"
+                                                 Content="{Binding [Settings.SummonModeHotkey], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <RadioButton GroupName="SummonMode" Style="{StaticResource ChipToggle}" Tag="tap" Checked="OnSummonModeChecked"
+                                                 Content="{Binding [Settings.SummonModeTap], Source={x:Static app:LocProxy.Instance}}"/>
+                                </WrapPanel>
 
-                            <!-- mode: key combo -->
-                            <StackPanel x:Name="HotkeyModePanel" Margin="0,6,0,0">
-                                <ui:AccessibleHotkeyBox x:Name="HotkeyBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
-                                        BorderThickness="1" CornerRadius="7" Padding="14,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}"
-                                        HorizontalAlignment="Left" MinWidth="220" MaxWidth="360"
-                                        AutomationProperties.Name="{Binding [Settings.Hotkey], Source={x:Static app:LocProxy.Instance}}"
-                                        AutomationProperties.HelpText="{Binding [Settings.HotkeyHint], Source={x:Static app:LocProxy.Instance}}"
-                                        MouseLeftButtonDown="OnHotkeyBoxClick" PreviewKeyDown="OnHotkeyKeyDown"
-                                        LostKeyboardFocus="OnHotkeyLostFocus">
-                                    <TextBlock x:Name="HotkeyText" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
-                                               Foreground="{DynamicResource Brush.TextPrimary}"/>
-                                </ui:AccessibleHotkeyBox>
-                                <TextBlock Text="{Binding [Settings.HotkeyHint], Source={x:Static app:LocProxy.Instance}}"
+                                <!-- mode: key combo -->
+                                <StackPanel x:Name="HotkeyModePanel" Margin="0,6,0,0">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" x:Name="ResetHotkey" Style="{StaticResource DarkButton}"
+                                                VerticalAlignment="Center" Padding="12,7" Margin="8,0,0,0" Click="OnResetHotkey"
+                                                AutomationProperties.Name="{Binding [Settings.ResetHotkey], Source={x:Static app:LocProxy.Instance}}">
+                                            <TextBlock MaxWidth="116" TextWrapping="Wrap" TextAlignment="Center"
+                                                       Text="{Binding [Settings.ResetHotkey], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </Button>
+                                        <Grid>
+                                            <ui:AccessibleHotkeyBox x:Name="HotkeyBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
+                                                    BorderThickness="1" CornerRadius="7" Padding="38,8,32,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}"
+                                                    MinHeight="38"
+                                                    AutomationProperties.Name="{Binding [Settings.Hotkey], Source={x:Static app:LocProxy.Instance}}"
+                                                    AutomationProperties.HelpText="{Binding [Settings.HotkeyHint], Source={x:Static app:LocProxy.Instance}}"
+                                                    MouseLeftButtonDown="OnHotkeyBoxClick" PreviewKeyDown="OnHotkeyKeyDown" PreviewKeyUp="OnHotkeyKeyUp"
+                                                    LostKeyboardFocus="OnHotkeyLostFocus">
+                                                <TextBlock x:Name="HotkeyText" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
+                                                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                            </ui:AccessibleHotkeyBox>
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE765;" FontSize="15"
+                                                       Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Left"
+                                                       Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70F;" FontSize="12"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right"
+                                                       Margin="0,0,11,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                        </Grid>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding [Settings.HotkeyHint], Source={x:Static app:LocProxy.Instance}}"
+                                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <!-- mode: tap a lone modifier -->
+                                <StackPanel x:Name="TapModePanel" Margin="0,6,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ui:AccessibleHotkeyBox Grid.Column="0" x:Name="SummonTapBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
+                                                BorderThickness="1" CornerRadius="7" Padding="14,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}" MinWidth="100"
+                                                AutomationProperties.Name="{Binding [Settings.SummonModeTap], Source={x:Static app:LocProxy.Instance}}"
+                                                AutomationProperties.HelpText="{Binding [Settings.SummonTapHint], Source={x:Static app:LocProxy.Instance}}"
+                                                MouseLeftButtonDown="OnSummonTapClick" PreviewKeyDown="OnSummonTapKeyDown" LostKeyboardFocus="OnSummonTapLostFocus">
+                                            <TextBlock x:Name="SummonTapText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                        </ui:AccessibleHotkeyBox>
+                                        <CheckBox Grid.Column="1" x:Name="SummonTapDouble" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" Margin="14,0,0,0">
+                                            <TextBlock Text="{Binding [Settings.SummonTapDouble], Source={x:Static app:LocProxy.Instance}}"
+                                                       TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                    </Grid>
+                                    <TextBlock Text="{Binding [Settings.SummonTapHint], Source={x:Static app:LocProxy.Instance}}"
+                                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,12"/>
+
+                                <!-- 快速采集热键 -->
+                                <TextBlock Text="{Binding [Settings.CaptureHotkey], Source={x:Static app:LocProxy.Instance}}"
+                                           Style="{StaticResource SetHeader}" Margin="0,0,0,9"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" x:Name="ClearCaptureButton" Style="{StaticResource DarkButton}" VerticalAlignment="Center"
+                                            Padding="12,7" MaxWidth="128" Margin="8,0,0,0" Click="OnClearCapture"
+                                            Content="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <Grid>
+                                        <ui:AccessibleHotkeyBox x:Name="CaptureBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
+                                            BorderThickness="1" CornerRadius="7" Padding="38,8,32,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}"
+                                            MinHeight="38"
+                                            AutomationProperties.Name="{Binding [Settings.CaptureHotkey], Source={x:Static app:LocProxy.Instance}}"
+                                            AutomationProperties.HelpText="{Binding [Settings.CaptureHotkeyHint], Source={x:Static app:LocProxy.Instance}}"
+                                            MouseLeftButtonDown="OnCaptureBoxClick" PreviewKeyDown="OnHotkeyKeyDown" PreviewKeyUp="OnHotkeyKeyUp"
+                                            LostKeyboardFocus="OnHotkeyLostFocus">
+                                            <TextBlock x:Name="CaptureText" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
+                                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                        </ui:AccessibleHotkeyBox>
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE765;" FontSize="15"
+                                                   Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Left"
+                                                   Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70F;" FontSize="12"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right"
+                                                   Margin="0,0,11,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    </Grid>
+                                </DockPanel>
+                                <TextBlock Text="{Binding [Settings.CaptureHotkeyHint], Source={x:Static app:LocProxy.Instance}}"
                                            FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                                <Border x:Name="ShortcutNotice" Visibility="Collapsed" CornerRadius="8" Padding="10,9" Margin="0,10,0,0"
+                                        BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="1" Background="{DynamicResource Brush.RowHover}">
+                                    <DockPanel>
+                                        <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.Amber}"
+                                                   FontSize="14" Margin="0,2,9,0" VerticalAlignment="Top"/>
+                                        <StackPanel>
+                                            <TextBlock x:Name="ShortcutMessage" TextWrapping="Wrap" FontSize="12.5"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" AutomationProperties.LiveSetting="Polite"/>
+                                            <Button x:Name="EditShortcut" Style="{StaticResource DarkButton}" HorizontalAlignment="Left"
+                                                    Click="OnEditShortcut" Foreground="{DynamicResource Brush.Accent}" Margin="0,7,0,0" Padding="10,4">
+                                                <TextBlock x:Name="EditShortcutLabel" TextWrapping="Wrap"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
                             </StackPanel>
-
-                            <!-- mode: tap a lone modifier -->
-                            <StackPanel x:Name="TapModePanel" Margin="0,6,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ui:AccessibleHotkeyBox Grid.Column="0" x:Name="SummonTapBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
-                                            BorderThickness="1" CornerRadius="7" Padding="14,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}" MinWidth="100"
-                                            AutomationProperties.Name="{Binding [Settings.SummonModeTap], Source={x:Static app:LocProxy.Instance}}"
-                                            AutomationProperties.HelpText="{Binding [Settings.SummonTapHint], Source={x:Static app:LocProxy.Instance}}"
-                                            MouseLeftButtonDown="OnSummonTapClick" PreviewKeyDown="OnSummonTapKeyDown" LostKeyboardFocus="OnSummonTapLostFocus">
-                                        <TextBlock x:Name="SummonTapText" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}"/>
-                                    </ui:AccessibleHotkeyBox>
-                                    <CheckBox Grid.Column="1" x:Name="SummonTapDouble" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center" Margin="14,0,0,0">
-                                        <TextBlock Text="{Binding [Settings.SummonTapDouble], Source={x:Static app:LocProxy.Instance}}"
-                                                   TextWrapping="Wrap"/>
-                                    </CheckBox>
-                                </Grid>
-                                <TextBlock Text="{Binding [Settings.SummonTapHint], Source={x:Static app:LocProxy.Instance}}"
-                                           FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,0" TextWrapping="Wrap"/>
+                        </Border>
+                        <Border Style="{StaticResource SetCard}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <!-- 面板位置 -->
+                                <TextBlock Text="{Binding [Settings.PanelPlacement], Source={x:Static app:LocProxy.Instance}}"
+                                           Style="{StaticResource SetHeader}" Margin="0,0,0,9"/>
+                                <WrapPanel x:Name="PlacementPanel">
+                                    <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="window"
+                                                 Content="{Binding [Settings.PlaceWindow], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="caret"
+                                                 Content="{Binding [Settings.PlaceCaret], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="fixed"
+                                                 Content="{Binding [Settings.PlaceFixed], Source={x:Static app:LocProxy.Instance}}"/>
+                                </WrapPanel>
                             </StackPanel>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
-
-                            <!-- 快速采集热键 -->
-                            <TextBlock Text="{Binding [Settings.CaptureHotkey], Source={x:Static app:LocProxy.Instance}}"
-                                       Style="{StaticResource FieldLabel}"/>
-                            <ui:AccessibleHotkeyBox x:Name="CaptureBox" Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
-                                    BorderThickness="1" CornerRadius="7" Padding="14,8" Focusable="True" Cursor="Hand" FocusVisualStyle="{StaticResource AppFocusVisual}"
-                                    HorizontalAlignment="Left" MinWidth="220" MaxWidth="360"
-                                    AutomationProperties.Name="{Binding [Settings.CaptureHotkey], Source={x:Static app:LocProxy.Instance}}"
-                                    AutomationProperties.HelpText="{Binding [Settings.CaptureHotkeyHint], Source={x:Static app:LocProxy.Instance}}"
-                                    MouseLeftButtonDown="OnCaptureBoxClick" PreviewKeyDown="OnHotkeyKeyDown"
-                                    LostKeyboardFocus="OnHotkeyLostFocus">
-                                <TextBlock x:Name="CaptureText" FontFamily="{StaticResource Font.Ui}" FontSize="13.5" FontWeight="Medium"
-                                           Foreground="{DynamicResource Brush.TextPrimary}"/>
-                            </ui:AccessibleHotkeyBox>
-                            <TextBlock Text="{Binding [Settings.CaptureHotkeyHint], Source={x:Static app:LocProxy.Instance}}"
-                                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,0" TextWrapping="Wrap"/>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
-
-                            <!-- 面板位置 -->
-                            <TextBlock Text="{Binding [Settings.PanelPlacement], Source={x:Static app:LocProxy.Instance}}"
-                                       Style="{StaticResource FieldLabel}"/>
-                            <WrapPanel x:Name="PlacementPanel">
-                                <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="window" Checked="OnPlacementChecked"
-                                             Content="{Binding [Settings.PlaceWindow], Source={x:Static app:LocProxy.Instance}}"/>
-                                <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="caret" Checked="OnPlacementChecked"
-                                             Content="{Binding [Settings.PlaceCaret], Source={x:Static app:LocProxy.Instance}}"/>
-                                <RadioButton GroupName="Place" Style="{StaticResource ChipToggle}" Tag="fixed" Checked="OnPlacementChecked"
-                                             Content="{Binding [Settings.PlaceFixed], Source={x:Static app:LocProxy.Instance}}"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="AbbrTab" Tag="&#xE8AC;" Header="{Binding [Settings.SectionAbbr], Source={x:Static app:LocProxy.Instance}}">
+            <TabItem x:Name="AbbrTab" Tag="&#xE8AC;" Header="{Binding [Settings.SectionAbbr], Source={x:Static app:LocProxy.Instance}}"
+                     AutomationProperties.HelpText="{Binding [Settings.SummaryAbbr], Source={x:Static app:LocProxy.Instance}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Padding="0,0,6,0">
                     <Border Style="{StaticResource SetCard}">
                         <StackPanel>
-                            <ContentControl Margin="0,0,0,14" Style="{StaticResource SetHeader}"
-                                            Content="{Binding [Settings.SectionAbbr], Source={x:Static app:LocProxy.Instance}}"/>
+                            <TextBlock Style="{StaticResource SetHeader}" Text="{Binding [Settings.SectionAbbr], Source={x:Static app:LocProxy.Instance}}"/>
                             <CheckBox x:Name="AbbrEnabled" Style="{StaticResource DarkCheckBox}"
                                       Content="{Binding [Settings.AbbrEnabled], Source={x:Static app:LocProxy.Instance}}"/>
                             <StackPanel IsEnabled="{Binding IsChecked, ElementName=AbbrEnabled}" Margin="0,14,0,0">
                                 <TextBlock x:Name="AbbrPrefixLabel" Text="{Binding [Settings.AbbrPrefix], Source={x:Static app:LocProxy.Instance}}"
-                                           Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="AbbrPrefixBox" Style="{StaticResource DarkTextBox}" HorizontalAlignment="Left" Width="100"
-                                         AutomationProperties.LabeledBy="{Binding ElementName=AbbrPrefixLabel}"
-                                         FontFamily="{StaticResource Font.Mono}" FontSize="14"/>
+                                           Style="{StaticResource SettingsLabel}"/>
+                                <WrapPanel>
+                                    <TextBox x:Name="AbbrPrefixBox" Style="{StaticResource DarkTextBox}" HorizontalAlignment="Left" Width="100"
+                                             AutomationProperties.Name="{Binding Text, ElementName=AbbrPrefixLabel}"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=AbbrPrefixLabel}"
+                                             FontFamily="{StaticResource Font.Mono}" FontSize="14"/>
+                                    <TextBlock Text="qm" FontFamily="{StaticResource Font.Mono}" Margin="10,0,8,0"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                    <TextBlock Text="→" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                    <Border Style="{StaticResource AbbrKeycap}" FlowDirection="LeftToRight">
+                                        <TextBlock x:Name="PrefixExample" FontFamily="{StaticResource Font.Mono}" FontSize="14"
+                                                   MaxWidth="150" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.AbbrText}"/>
+                                    </Border>
+                                </WrapPanel>
                                 <TextBlock Text="{Binding [Settings.AbbrPrefixHint], Source={x:Static app:LocProxy.Instance}}"
                                            FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,5,0,10" TextWrapping="Wrap"/>
                                 <Border Background="{DynamicResource Brush.RowHover}" BorderBrush="{DynamicResource Brush.Stroke}"
@@ -244,7 +365,7 @@
 
                             <!-- 排除应用 -->
                             <TextBlock Text="{Binding [Settings.AbbrBlacklist], Source={x:Static app:LocProxy.Instance}}"
-                                       Style="{StaticResource FieldLabel}"/>
+                                       Style="{StaticResource SettingsLabel}"/>
                             <TextBox x:Name="AbbrBlacklist" Style="{StaticResource DarkTextBox}"
                                      AutomationProperties.Name="{Binding [Settings.AbbrBlacklist], Source={x:Static app:LocProxy.Instance}}"
                                      FontFamily="{StaticResource Font.Mono}" FontSize="13"/>
@@ -254,115 +375,174 @@
                     </Border>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="OutputTab" Tag="&#xE77F;" Header="{Binding [Settings.SectionOutput], Source={x:Static app:LocProxy.Instance}}">
+            <TabItem x:Name="OutputTab" Tag="&#xE77F;" Header="{Binding [Settings.SectionOutput], Source={x:Static app:LocProxy.Instance}}"
+                     AutomationProperties.HelpText="{Binding [Settings.SummaryOutput], Source={x:Static app:LocProxy.Instance}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Padding="0,0,6,0">
-                    <Border Style="{StaticResource SetCard}">
-                        <StackPanel>
-                            <ContentControl Margin="0,0,0,14" Style="{StaticResource SetHeader}"
-                                            Content="{Binding [Settings.SectionOutput], Source={x:Static app:LocProxy.Instance}}"/>
-                            <WrapPanel x:Name="OutputPanel" Margin="0,0,0,2">
-                                <RadioButton GroupName="Output" Style="{StaticResource ChipToggle}" Tag="paste" Checked="OnOutputChecked"
-                                             Content="{Binding [Settings.OutputPaste], Source={x:Static app:LocProxy.Instance}}"/>
-                                <RadioButton GroupName="Output" Style="{StaticResource ChipToggle}" Tag="clip" Checked="OnOutputChecked"
-                                             Content="{Binding [Settings.OutputClipboard], Source={x:Static app:LocProxy.Instance}}"/>
-                            </WrapPanel>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,14"/>
-
-                            <!-- 行为控制 -->
-                            <CheckBox x:Name="AutoSend" Style="{StaticResource DarkCheckBox}" Margin="0,2,0,0"
-                                      Content="{Binding [Settings.AutoSend], Source={x:Static app:LocProxy.Instance}}"/>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,12"/>
-                            <CheckBox x:Name="ClickToSend" Style="{StaticResource DarkCheckBox}"
-                                      Content="{Binding [Settings.ClickToSend], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock Text="{Binding [Settings.ClickToSendHint], Source={x:Static app:LocProxy.Instance}}"
-                                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="24,4,0,0" TextWrapping="Wrap"/>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,12"/>
-                            <CheckBox x:Name="RestoreClipboard" Style="{StaticResource DarkCheckBox}"
-                                      Content="{Binding [Settings.RestoreClipboard], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock Text="{Binding [Settings.RestoreClipboardHint], Source={x:Static app:LocProxy.Instance}}"
-                                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="24,4,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
+                    <StackPanel>
+                        <Border Style="{StaticResource SetCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SetHeader}" Margin="0,0,0,4"
+                                           Text="{Binding [Manager.OutputMode], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock Text="{Binding [Settings.OutputScope], Source={x:Static app:LocProxy.Instance}}"
+                                           TextWrapping="Wrap" FontSize="12" Margin="0,0,0,4" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                <StackPanel x:Name="OutputPanel" AutomationProperties.Name="{Binding [Manager.OutputMode], Source={x:Static app:LocProxy.Instance}}">
+                                    <RadioButton Style="{StaticResource OutputChoice}" GroupName="Output" Tag="paste" Content="&#xE77F;"
+                                                 AutomationProperties.Name="{Binding [Settings.OutputPaste], Source={x:Static app:LocProxy.Instance}}"
+                                                 AutomationProperties.HelpText="{Binding [Settings.PasteHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <RadioButton Style="{StaticResource OutputChoice}" GroupName="Output" Tag="clip" Content="&#xE8C8;"
+                                                 AutomationProperties.Name="{Binding [Settings.OutputClipboard], Source={x:Static app:LocProxy.Instance}}"
+                                                 AutomationProperties.HelpText="{Binding [Settings.CopyHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <RadioButton Style="{StaticResource OutputChoice}" GroupName="Output" Tag="paste-enter" Content="&#xE724;"
+                                                 AutomationProperties.Name="{Binding [Settings.AutoSend], Source={x:Static app:LocProxy.Instance}}"
+                                                 AutomationProperties.HelpText="{Binding [Settings.EnterHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SetCard}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <CheckBox x:Name="ClickToSend" Style="{StaticResource DarkCheckBox}"
+                                          AutomationProperties.HelpText="{Binding [Settings.ClickToSendHint], Source={x:Static app:LocProxy.Instance}}"
+                                          Content="{Binding [Settings.ClickToSend], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock Text="{Binding [Settings.ClickToSendHint], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="29,3,0,0" TextWrapping="Wrap"/>
+                                <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,11"/>
+                                <CheckBox x:Name="RestoreClipboard" Style="{StaticResource DarkCheckBox}"
+                                          AutomationProperties.HelpText="{Binding [Settings.RestoreClipboardHint], Source={x:Static app:LocProxy.Instance}}"
+                                          Content="{Binding [Settings.RestoreClipboard], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock Text="{Binding [Settings.RestoreClipboardHint], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="29,3,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="DataTab" Tag="&#xE838;" Header="{Binding [Settings.SectionData], Source={x:Static app:LocProxy.Instance}}">
+            <TabItem x:Name="DataTab" Tag="&#xE838;" Header="{Binding [Settings.SectionData], Source={x:Static app:LocProxy.Instance}}"
+                     AutomationProperties.HelpText="{Binding [Settings.SummaryData], Source={x:Static app:LocProxy.Instance}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Padding="0,0,6,0">
-                    <Border Style="{StaticResource SetCard}">
-                        <StackPanel>
-                            <ContentControl Margin="0,0,0,14" Style="{StaticResource SetHeader}"
-                                            Content="{Binding [Settings.SectionData], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock x:Name="DataFolderLabel" Text="{Binding [Settings.DataFolder], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource FieldLabel}"/>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="…" Width="38" Height="32" Margin="8,0,0,0" Style="{StaticResource DarkButton}" Click="OnBrowse"
-                                        AutomationProperties.Name="{Binding [Settings.ChooseFolder], Source={x:Static app:LocProxy.Instance}}"
-                                        ToolTip="{Binding [Settings.ChooseFolder], Source={x:Static app:LocProxy.Instance}}"/>
-                                <Button DockPanel.Dock="Right" Width="38" Height="32" Margin="8,0,0,0" Style="{StaticResource DarkButton}" Click="OnOpenFolder"
-                                        AutomationProperties.Name="{Binding [Settings.OpenFolder], Source={x:Static app:LocProxy.Instance}}"
-                                        ToolTip="{Binding [Settings.OpenFolder], Source={x:Static app:LocProxy.Instance}}">
-                                    <TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
-                                </Button>
+                    <StackPanel Loaded="OnDataLoaded">
+                        <Border Style="{StaticResource SetCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SetHeader}" Margin="0,0,0,6"
+                                           Text="{Binding [Backup.Transfer], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock x:Name="LibraryCounts" FontSize="12.5" Foreground="{DynamicResource Brush.AbbrText}"
+                                           TextWrapping="Wrap" Margin="0,0,0,10"/>
                                 <Grid>
-                                    <TextBox x:Name="DataFolder" Style="{StaticResource DarkTextBox}" Height="32"
-                                             AutomationProperties.Name="{Binding [Settings.DataFolder], Source={x:Static app:LocProxy.Instance}}"/>
-                                    <TextBlock x:Name="DataFolderPlaceholder" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
-                                               FontFamily="{StaticResource Font.Ui}" FontSize="13"
-                                               Foreground="{DynamicResource Brush.TextFaint}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Text, ElementName=DataFolder}" Value="">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="ExportBackup" Click="OnExportBackup" Style="{StaticResource DarkButton}"
+                                            Padding="12,10" AutomationProperties.Name="{Binding [Settings.ExportBackup], Source={x:Static app:LocProxy.Instance}}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.AbbrText}"
+                                                           FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="{Binding [Settings.ExportBackup], Source={x:Static app:LocProxy.Instance}}"
+                                                           TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                            <TextBlock Style="{StaticResource DataHint}" Margin="0,6,0,0"
+                                                       Text="{Binding [Backup.ExportHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ImportBackup" Grid.Column="2" Click="OnImportBackup" Style="{StaticResource DarkButton}"
+                                            Padding="12,10" AutomationProperties.Name="{Binding [Settings.ImportBackup], Source={x:Static app:LocProxy.Instance}}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.AbbrText}"
+                                                           FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Text="{Binding [Settings.ImportBackup], Source={x:Static app:LocProxy.Instance}}"
+                                                           TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                            </DockPanel>
+                                            <TextBlock Style="{StaticResource DataHint}" Margin="0,6,0,0"
+                                                       Text="{Binding [Backup.ImportHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
-                            </DockPanel>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
-
-                            <!-- 备份与恢复操作 -->
-                            <WrapPanel Margin="0,0,0,6">
-                                <Button Style="{StaticResource DarkButton}" Padding="14,7" Margin="0,0,8,8"
-                                        Content="{Binding [Settings.ExportBackup], Source={x:Static app:LocProxy.Instance}}"
-                                        Click="OnExportBackup"/>
-                                <Button Style="{StaticResource DarkButton}" Padding="14,7" Margin="0,0,8,8"
-                                        Content="{Binding [Settings.ImportBackup], Source={x:Static app:LocProxy.Instance}}"
-                                        Click="OnImportBackup"/>
-                                <Button Style="{StaticResource DarkButton}" Padding="14,7" Margin="0,0,0,8"
-                                        Content="{Binding [Settings.OpenBackups], Source={x:Static app:LocProxy.Instance}}"
-                                        Click="OnOpenBackups"/>
-                            </WrapPanel>
-                            <TextBlock Text="{Binding [Settings.AutoBackupHint], Source={x:Static app:LocProxy.Instance}}"
-                                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="2,0,0,0" TextWrapping="Wrap"/>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
-
-                            <!-- 便携模式 -->
-                            <CheckBox x:Name="PortableMode" Style="{StaticResource DarkCheckBox}"
-                                      Click="OnPortableToggle"
-                                      Content="{Binding [Settings.Portable], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock Text="{Binding [Settings.PortableHint], Source={x:Static app:LocProxy.Instance}}"
-                                       FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="24,4,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
+                                <ProgressBar x:Name="BackupProgress" Height="3" Visibility="Collapsed" Margin="0,8,0,0"
+                                             Foreground="{DynamicResource Brush.Accent}" IsIndeterminate="True"
+                                             AutomationProperties.Name="{Binding [Backup.Transfer], Source={x:Static app:LocProxy.Instance}}"/>
+                                <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Padding="9,4"
+                                            Margin="8,0,0,0" Click="OnOpenBackups" FontSize="12"
+                                            Content="{Binding [Settings.OpenBackups], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <TextBlock x:Name="LocalLabel" Style="{StaticResource SettingsLabel}" VerticalAlignment="Center" Margin="0"
+                                               Text="{Binding [Backup.Local], Source={x:Static app:LocProxy.Instance}}"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource DataHint}" Margin="0,6,0,10"
+                                           Text="{Binding [Settings.AutoBackupHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                <DockPanel x:Name="RestoreRow">
+                                    <Button DockPanel.Dock="Right" x:Name="RestoreLocal" Margin="10,0,0,0" Click="OnRestoreLocal"
+                                            Style="{StaticResource DarkButton}" Content="{Binding [Backup.Restore], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <ComboBox x:Name="Backups" Style="{StaticResource DarkComboBox}" FlowDirection="LeftToRight"
+                                              AutomationProperties.Name="{Binding Text, ElementName=LocalLabel}"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=LocalLabel}"
+                                              ToolTip="{Binding SelectedItem.Path, RelativeSource={RelativeSource Self}}"/>
+                                </DockPanel>
+                                <TextBlock x:Name="NoBackups" Style="{StaticResource DataHint}" Visibility="Collapsed"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SetCard}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="DataFolderLabel" Text="{Binding [Settings.DataFolder], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource SettingsLabel}"/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="…" Width="38" Height="32" Margin="8,0,0,0" Style="{StaticResource DarkButton}" Click="OnBrowse"
+                                            AutomationProperties.Name="{Binding [Settings.ChooseFolder], Source={x:Static app:LocProxy.Instance}}"
+                                            ToolTip="{Binding [Settings.ChooseFolder], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <Button DockPanel.Dock="Right" Width="38" Height="32" Margin="8,0,0,0" Style="{StaticResource DarkButton}" Click="OnOpenFolder"
+                                            AutomationProperties.Name="{Binding [Settings.OpenFolder], Source={x:Static app:LocProxy.Instance}}"
+                                            ToolTip="{Binding [Settings.OpenFolder], Source={x:Static app:LocProxy.Instance}}">
+                                        <TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
+                                    </Button>
+                                    <Grid>
+                                        <TextBox x:Name="DataFolder" AutomationProperties.LabeledBy="{Binding ElementName=DataFolderLabel}" FlowDirection="LeftToRight" Style="{StaticResource DarkTextBox}" Height="32"
+                                                 AutomationProperties.Name="{Binding [Settings.DataFolder], Source={x:Static app:LocProxy.Instance}}"/>
+                                        <TextBlock x:Name="DataFolderPlaceholder" FlowDirection="LeftToRight" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                                                   FontFamily="{StaticResource Font.Ui}" FontSize="13"
+                                                   Foreground="{DynamicResource Brush.TextFaint}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=DataFolder}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource DataHint}" Margin="2,6,0,0"
+                                           Text="{Binding [Backup.FolderHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock x:Name="ActivePath" Style="{StaticResource DataHint}" Margin="2,6,0,0"
+                                           Foreground="{DynamicResource Brush.Amber}" Visibility="Collapsed"/>
+                                <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12"/>
+                                <CheckBox x:Name="PortableMode" Style="{StaticResource DarkCheckBox}"
+                                          Click="OnPortableToggle"
+                                          Content="{Binding [Settings.Portable], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock Text="{Binding [Settings.PortableHint], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="24,4,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="GeneralTab" Tag="&#xE713;" Header="{Binding [Settings.SectionGeneral], Source={x:Static app:LocProxy.Instance}}">
+            <TabItem x:Name="GeneralTab" Tag="&#xE713;" Header="{Binding [Settings.SectionGeneral], Source={x:Static app:LocProxy.Instance}}"
+                     AutomationProperties.HelpText="{Binding [Settings.SummaryGeneral], Source={x:Static app:LocProxy.Instance}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Padding="0,0,6,0">
                     <Border Style="{StaticResource SetCard}">
                         <StackPanel>
-                            <ContentControl Margin="0,0,0,14" Style="{StaticResource SetHeader}"
-                                            Content="{Binding [Settings.SectionGeneral], Source={x:Static app:LocProxy.Instance}}"/>
-                            <TextBlock x:Name="LanguageLabel" Text="{Binding [Settings.Language], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Style="{StaticResource SetHeader}" Text="{Binding [Settings.SectionGeneral], Source={x:Static app:LocProxy.Instance}}"/>
+                            <TextBlock x:Name="LanguageLabel" Text="{Binding [Settings.Language], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource SettingsLabel}"/>
                             <ComboBox x:Name="LangCombo" Style="{StaticResource DarkComboBox}"
+                                      AutomationProperties.Name="{Binding Text, ElementName=LanguageLabel}"
                                       AutomationProperties.LabeledBy="{Binding ElementName=LanguageLabel}"
                                       SelectedValuePath="Code" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,14">
                                 <ComboBox.ItemTemplate>
@@ -372,7 +552,7 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                             <TextBlock Text="{Binding [Settings.Theme], Source={x:Static app:LocProxy.Instance}}"
-                                       Style="{StaticResource FieldLabel}" Margin="2,0,0,6"/>
+                                       Style="{StaticResource SettingsLabel}"/>
                             <WrapPanel x:Name="ThemePanel">
                                 <RadioButton GroupName="Theme" Style="{StaticResource ChipToggle}" Tag="dark" Checked="OnThemeChecked"
                                              Content="{Binding [Settings.ThemeDark], Source={x:Static app:LocProxy.Instance}}"/>
@@ -382,16 +562,44 @@
                                              Content="{Binding [Settings.FollowSystem], Source={x:Static app:LocProxy.Instance}}"/>
                             </WrapPanel>
 
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
+                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,12"/>
 
                             <!-- 开机自启 -->
                             <CheckBox x:Name="Autostart" Style="{StaticResource DarkCheckBox}"
                                       Content="{Binding [Tray.Autostart], Source={x:Static app:LocProxy.Instance}}"
-                                      Click="OnAutostartChecked"/>
-                            <CheckBox x:Name="AutostartElevated" Style="{StaticResource DarkCheckBox}" Margin="24,8,0,0"
-                                      IsEnabled="{Binding IsChecked, ElementName=Autostart}"
+                                      Click="OnAutostartChecked"
+                                      Checked="OnStartupSelectionChanged" Unchecked="OnStartupSelectionChanged"/>
+                            <CheckBox x:Name="AutostartElevated" Margin="24,8,0,0"
                                       Content="{Binding [Settings.AutostartElevated], Source={x:Static app:LocProxy.Instance}}"
-                                      AutomationProperties.Name="{Binding [Settings.AutostartElevated], Source={x:Static app:LocProxy.Instance}}"/>
+                                      AutomationProperties.Name="{Binding [Settings.AutostartElevated], Source={x:Static app:LocProxy.Instance}}"
+                                      Checked="OnStartupSelectionChanged" Unchecked="OnStartupSelectionChanged">
+                                <CheckBox.Style>
+                                    <Style TargetType="CheckBox" BasedOn="{StaticResource DarkCheckBox}">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsChecked, ElementName=Autostart}" Value="True"/>
+                                                    <Condition Binding="{Binding IsEnabled, ElementName=Autostart}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="IsEnabled" Value="True"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </CheckBox.Style>
+                            </CheckBox>
+                            <StackPanel Orientation="Horizontal" Margin="24,8,0,0">
+                                <!-- Both are ordinary action buttons and must look like the rest of the
+                                     card: without DarkButton they rendered as stock WPF chrome (a light
+                                     square in the dark theme) for the two states that are only shown
+                                     when startup state is unreadable or needs repairing. -->
+                                <Button x:Name="StartupRefresh" Visibility="Collapsed" Click="OnRefreshStartup"
+                                        Style="{StaticResource DarkButton}"
+                                        Content="{Binding [Settings.StartupRefresh], Source={x:Static app:LocProxy.Instance}}"/>
+                                <Button x:Name="StartupRepair" Visibility="Collapsed" Click="OnRepairStartup"
+                                        Style="{StaticResource DarkButton}" Margin="0,0,8,0"
+                                        Content="{Binding [Settings.StartupRepair], Source={x:Static app:LocProxy.Instance}}"/>
+                            </StackPanel>
                             <TextBlock x:Name="AutostartElevatedHint"
                                        Text="{Binding [Settings.AutostartElevatedHint], Source={x:Static app:LocProxy.Instance}}"
                                        FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="48,4,0,0" TextWrapping="Wrap">
@@ -407,7 +615,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
 
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,14"/>
+                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,12"/>
 
                             <!-- 启动时检查更新 -->
                             <CheckBox x:Name="CheckUpdates" Style="{StaticResource DarkCheckBox}"

@@ -22,13 +22,7 @@ internal static class WindowTheming
         w.SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(w).Handle;
-            int on = ThemeService.IsLight ? 0 : 1;
-            try
-            {
-                NativeMethods.DwmSetWindowAttribute(
-                    hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
-            }
-            catch { /* older OS without the attribute — harmless */ }
+            ReapplyTitleBarTheme(w);
             // Cloak until WPF has presented its first frame. Between ShowWindow and that first
             // present there is a real gap. Measured by sampling screen pixels while a window opened:
             // the window's first DWM-composed frame arrives ~50ms BEFORE the content and is plain
@@ -57,6 +51,32 @@ internal static class WindowTheming
         w.ContentRendered += (_, _) => Cloak(new WindowInteropHelper(w).Handle, false);
     }
 
+    /// <summary>Re-assert the native title bar/frame colour on every open window after a palette
+    /// change. A window created under the previous theme keeps its old chrome otherwise — the
+    /// Settings window where the user just picked the new theme is exactly such a window, and a
+    /// dark bar over light content is the half-repainted look this method's whole job avoids.</summary>
+    internal static void ReapplyTitleBarThemes()
+    {
+        if (Application.Current is not { } app) return;   // no Windows collection outside the app
+        foreach (Window w in app.Windows) ReapplyTitleBarTheme(w);
+    }
+
+    /// <summary>Set the DWM dark-mode attribute for one window's native chrome. No-op before the
+    /// window has an HWND (it is set again from SourceInitialized) and on an OS without the
+    /// attribute.</summary>
+    private static void ReapplyTitleBarTheme(Window w)
+    {
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        int on = ThemeService.IsLight ? 0 : 1;
+        try
+        {
+            NativeMethods.DwmSetWindowAttribute(
+                hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
+        }
+        catch { /* older OS without the attribute — harmless */ }
+    }
+
     /// <summary>Hide or reveal a window at the DWM level. Note this cannot report failure: the API
     /// returns an HRESULT rather than throwing, so a refused uncloak is invisible here — which is
     /// exactly why the reveal has two independent triggers rather than one.</summary>
@@ -72,9 +92,8 @@ internal static class WindowTheming
     /// taskbar edge.</summary>
     private const double HeightCapMargin = 72;
 
-    /// <summary>Cap a <c>SizeToContent="Height"</c> dialog to the work area of the monitor it opens
-    /// on, WITHOUT touching where it opens (unlike <see cref="PlaceOnActiveMonitor"/>, which also
-    /// repositions — wrong for a CenterOwner modal).
+    /// <summary>Bound a dialog to its monitor while preserving the default owner or screen centering
+    /// whenever it fits.
     /// <para>A window whose height is decided entirely by its content has no upper bound. Enough
     /// <c>{variables}</c> in one snippet, or a long enough message, and it grows past the bottom of
     /// the screen — and because these dialogs are <c>ResizeMode="NoResize"</c>, what goes off the
@@ -94,6 +113,16 @@ internal static class WindowTheming
             if (App.InSmoke) return;   // --shots sets its own simulated work-area cap after Show
             double cap = OwnerOrCursorWorkArea(w).Height - HeightCapMargin;
             w.MaxHeight = Math.Max(cap, w.MinHeight);
+        };
+        w.Loaded += (_, _) =>
+        {
+            if (App.InSmoke || w.SizeToContent != SizeToContent.Height ||
+                w.WindowStartupLocation == WindowStartupLocation.Manual) return;
+            // WPF can center using the XAML fallback height, then grow downwards to the runtime cap.
+            var hwnd = new WindowInteropHelper(w).Handle;
+            var area = MonitorWorkAreaDip(NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST));
+            if (w.Top < area.Top || w.Top + w.ActualHeight > area.Bottom)
+                w.Top = area.Top + Math.Max(0, (area.Height - w.ActualHeight) / 2);
         };
     }
 

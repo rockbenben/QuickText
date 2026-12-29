@@ -21,10 +21,10 @@ namespace QuickText.App.Ui;
 public partial class SearchPanel : Window
 {
     private IntPtr _target;
-    private readonly DispatcherTimer _debounce;
-    private Category? _recents;     // synthetic "最近常用" rail item, if any
-    private Category? _favorites;   // synthetic "收藏" rail item, if any
-    private bool _pinned;           // keep panel open after sending (连发)
+    private int _queryRevision;
+    private bool _composing;
+    private (string Text, string? Scope, int DataVersion)? _displayedQuery;
+    private bool IsPinned => PinButton.IsChecked == true;
 
     // Current query, bound by result rows to highlight matches (search mode only).
     public static readonly DependencyProperty HighlightQueryProperty =
@@ -36,9 +36,7 @@ public partial class SearchPanel : Window
         set => SetValue(HighlightQueryProperty, value);
     }
 
-    /// <summary>True below <see cref="NarrowWidth"/>: result rows shed their category chip and trim
-    /// the abbreviation keycap so the NAME — the one thing you pick by — keeps room to read. The
-    /// row template binds this off the Window (see SnippetRowTemplate in Theme.xaml).</summary>
+    /// <summary>Trim the category and abbreviation chips so the name has room on narrow rows.</summary>
     public static readonly DependencyProperty NarrowModeProperty =
         DependencyProperty.Register(nameof(NarrowMode), typeof(bool), typeof(SearchPanel), new PropertyMetadata(false));
 
@@ -72,6 +70,13 @@ public partial class SearchPanel : Window
     public SearchPanel()
     {
         InitializeComponent();
+        SyncScopePicker();
+        CommandBindings.Add(new CommandBinding(FavoriteCommand, (_, e) =>
+        {
+            if (e.Parameter is not SearchHit hit || !ResultsAreCurrent) return;
+            ToggleFavorite(hit);
+            if (IsActive) Query.Focus();
+        }));
         WindowTheming.ApplyFlowDirection(this);   // mirror for a right-to-left UI language (Arabic)
         ApplyMenuFlow();
         // This panel is a process-lifetime singleton (only Show/Hide'd, never rebuilt), so unlike
@@ -79,12 +84,26 @@ public partial class SearchPanel : Window
         // switch so an RTL⇄LTR change flips the layout, not just the (bound) text. Both this
         // window and the service live for the whole process, so the subscription can't leak.
         Core.Localization.LocalizationService.Instance.PropertyChanged +=
-            (_, _) => Dispatcher.Invoke(() => { WindowTheming.ApplyFlowDirection(this); ApplyMenuFlow(); });
-        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); Refresh(); };
+            (_, _) => Dispatcher.Invoke(() => { WindowTheming.ApplyFlowDirection(this); ApplyMenuFlow(); SyncScopePicker(); UpdateOutputAction(); });
+        TextCompositionManager.AddPreviewTextInputStartHandler(Query, (_, e) =>
+        {
+            if (e.TextComposition.AutoComplete == TextCompositionAutoComplete.On) return;
+            _composing = true;
+            ++_queryRevision;
+        });
+        Query.AddHandler(TextCompositionManager.PreviewTextInputEvent,
+            new TextCompositionEventHandler(EndComposition), handledEventsToo: true);
+        Query.LostKeyboardFocus += EndComposition;
         SizeChanged += (_, _) => { NarrowMode = ActualWidth < NarrowWidth; CapPreview(); };
         // Hook only while the panel is on screen; hiding (or the process exit) tears it down.
-        IsVisibleChanged += (_, _) => { if (IsVisible) HookForeground(); else UnhookForeground(); };
+        Results.SizeChanged += OnViewportChanged;
+        BrowseList.SizeChanged += OnViewportChanged;
+        _feedbackTimer.Tick += (_, _) => ClearOutputFeedback();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) HookForeground();
+            else { ShortcutButton.IsChecked = false; ClearOutputFeedback(); UnhookForeground(); }
+        };
     }
 
     /// <summary>The row menu is a popup — it does not inherit the window's mirrored layout, so an
@@ -99,7 +118,7 @@ public partial class SearchPanel : Window
     internal void ShotsFill(string query) { Query.Text = query; Refresh(); }
 
     /// <summary>--shots only: render the pinned (连发) state so the glyph/colour switch has a fixture.</summary>
-    internal void ShotsPin() => OnTogglePin(PinButton, new RoutedEventArgs());
+    internal void ShotsPin() => PinButton.IsChecked = true;
 
     /// <summary>--shots probe: click the preview strip (collapse/expand toggle).</summary>
     internal void ShotsPreviewToggle() => OnPreviewToggle(
@@ -201,7 +220,7 @@ public partial class SearchPanel : Window
 
     private void HookForeground()
     {
-        if (_fgHook != IntPtr.Zero) return;
+        if (App.InSmoke || _fgHook != IntPtr.Zero) return;
         _fgProc = OnForegroundChanged;
         _fgHook = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_SYSTEM_FOREGROUND, NativeMethods.EVENT_SYSTEM_FOREGROUND,
@@ -216,8 +235,10 @@ public partial class SearchPanel : Window
 
     private void OnForegroundChanged(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thread, uint time)
     {
-        if (_settling) return;   // our own summon handoff bouncing, not the user leaving
-        HideIfForeignForeground(hwnd);
+        if (_settling || hook != _fgHook) return;
+        // Out-of-context events are queued. A previous foreground window may already
+        // have handed focus back to the panel by the time its notification arrives.
+        HideIfForeignForeground(NativeMethods.GetForegroundWindow());
     }
 
     /// <summary>Hide unless <paramref name="hwnd"/> is one of OUR windows (the panel, its context
@@ -226,7 +247,7 @@ public partial class SearchPanel : Window
     /// new window is on.</summary>
     private void HideIfForeignForeground(IntPtr hwnd)
     {
-        if (_pinned || hwnd == IntPtr.Zero) return;
+        if (IsPinned || hwnd == IntPtr.Zero) return;
         NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid != 0 && pid != (uint)Environment.ProcessId) Hide();
     }
@@ -237,9 +258,15 @@ public partial class SearchPanel : Window
     public void ShowForCurrentForeground(bool captureTarget = true)
     {
         _target = captureTarget ? NativeMethods.GetForegroundWindow() : IntPtr.Zero;
+        HasPasteTarget = _target != IntPtr.Zero;
+        ClearOutputFeedback();
+        _scope = null;
         Query.Text = "";
         Refresh();
         PositionAndSize();
+        // Show can dispatch activation events before it returns, including on a reused HWND.
+        int summon = ++_summonId;
+        _settling = true;
         Show();
         // Grab the foreground reliably even when summoned via the tap hook (which, unlike a
         // RegisterHotKey WM_HOTKEY, gets no foreground grant from Windows). Without this the
@@ -248,8 +275,6 @@ public partial class SearchPanel : Window
         // undo — the handoff asynchronously, so the assertion has to be verified and repeated. It
         // also uses StealForeground (attach to the current foreground's thread), NOT
         // ForceForeground(self), which no-ops on our own thread and stays lock-refused.
-        _settling = true;
-        int summon = ++_summonId;
         App.BringToFront(this, () =>
         {
             // Hiding stops the guard, so a re-summon within one tick can leave the OLD guard to
@@ -262,14 +287,13 @@ public partial class SearchPanel : Window
         });
         Activate();
         Query.Focus();
-        PlayIntro();
     }
 
     // Compact auto-height until the user resizes; then a fixed remembered size.
     private void EnterManualMode()
     {
         SizeToContent = SizeToContent.Manual;
-        CategoryRail.MaxHeight = BrowseList.MaxHeight = Results.MaxHeight = double.PositiveInfinity;
+        RailHost.MaxHeight = BrowseList.MaxHeight = Results.MaxHeight = double.PositiveInfinity;
     }
 
     private void EnterAutoMode()
@@ -278,7 +302,7 @@ public partial class SearchPanel : Window
         // BodyRow stays star in both modes — see the XAML comment. A star row measures to its
         // content under SizeToContent, so auto-height still works; it only changes where the
         // slack goes once MinHeight kicks in.
-        CategoryRail.MaxHeight = BrowseList.MaxHeight = Results.MaxHeight = 404;
+        RailHost.MaxHeight = BrowseList.MaxHeight = Results.MaxHeight = 404;
     }
 
     private void PositionAndSize()
@@ -339,16 +363,14 @@ public partial class SearchPanel : Window
     /// taking a row — a row of its own is what squeezed the list (measured: 117 DIP stolen on a
     /// 574 work area; a remembered 704x515 panel ran the pane to 150 with the list collapsed to
     /// 197). Reading a long body is an occasional act, picking is the constant one, so the
-    /// overlay defaults to COLLAPSED: a one-line strip (body's first line + chevron) costing a
-    /// third of a row. A click on the strip expands the full pane over the list's bottom;
+    /// overlay defaults to COLLAPSED: a single strip with context and length. A click on the strip expands the full pane over the list's bottom;
     /// selecting another snippet folds it back. While shown, ApplyListPadding reserves bottom
     /// space equal to the overlay's footprint so the pane never sits on top of the last rows —
     /// and ScrollIntoView uses that viewport for free. The expanded height budgets by the
     /// window (21%, 60..150) capped at 45% of the list's own area; below the 60-DIP minimum the
     /// pane hides entirely.</summary>
     private const double PreviewPaneOverhead = 11;   // pane border (1) + top padding (10)
-    private const double PreviewHeaderHeight = 31;   // strip header: 7+7 padding + ~17 line
-    private const double PreviewHandleHeight = 22;   // expanded header: 4+4 padding + ~11 chevron
+    private const double PreviewHeaderHeight = 36;  // header and gap
     private const double PreviewPaneMarginV = 10;    // pane bottom margin, inside the body row
     private const double PreviewScrollGap = 8;       // breathing room between last row and pane
 
@@ -371,21 +393,21 @@ public partial class SearchPanel : Window
     }
 
     /// <summary>One arbiter of the overlay's presentation: whether it shows at all (content +
-    /// room), whether it is unfolded, and the padding the lists owe it. Expanded, the header
-    /// folds to a centered collapse handle — the strip's summary would only repeat the body's
-    /// first line (measured: the same sentence twice inside 515 DIP).</summary>
+    /// room), whether it is unfolded, and the padding the lists owe it.</summary>
     private void ApplyPreviewSpace()
     {
+        UpdateBrowseMargins();
         PreviewPane.Visibility = _previewWanted && PreviewScroll.MaxHeight >= 60
             ? Visibility.Visible : Visibility.Collapsed;
         var exp = _previewExpanded;
         PreviewChevron.Text = exp ? "\uE70D" : "\uE70E";
-        PreviewEye.Visibility = exp ? Visibility.Collapsed : Visibility.Visible;
-        PreviewSummary.Visibility = exp ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetColumn(PreviewChevron, exp ? 0 : 2);
-        PreviewChevron.SetValue(Grid.ColumnSpanProperty, exp ? 3 : 1);
-        PreviewChevron.HorizontalAlignment = exp ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-        PreviewHeader.Padding = exp ? new Thickness(2, 4, 2, 4) : new Thickness(2, 7, 2, 7);
+        PreviewPages.Visibility = exp && _pageStarts.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        PreviewInfo.Text = exp || _previewStats.Length == 0 ? "Ctrl+Space" : _previewStats;
+        PreviewInfo.FlowDirection = Core.BidiText.IsRightToLeft(PreviewInfo.Text)
+            ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        PreviewSummary.Text = exp ? _previewHit?.Snippet.Name : _previewExcerpt;
+        PreviewSummary.FlowDirection = Core.BidiText.IsRightToLeft(PreviewSummary.Text ?? "")
+            ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         if (!_collapsing) PreviewScroll.Visibility = exp ? Visibility.Visible : Visibility.Collapsed;
         ApplyListPadding(PreviewPane.Visibility == Visibility.Visible);
     }
@@ -394,7 +416,6 @@ public partial class SearchPanel : Window
     {
         Query.Clear();
         Query.Focus();
-        _debounce.Stop();
         Refresh();
     }
 
@@ -423,11 +444,12 @@ public partial class SearchPanel : Window
         {
             _collapsing = false;
             ApplyPreviewSpace();
+            if (!animate) RevealMatch();
             if (animate)
             {
                 var grow = new DoubleAnimation(0, PreviewScroll.MaxHeight, TimeSpan.FromMilliseconds(90))
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-                grow.Completed += (_, _) => PreviewScroll.ClearValue(FrameworkElement.HeightProperty);
+                grow.Completed += (_, _) => { PreviewScroll.ClearValue(FrameworkElement.HeightProperty); RevealMatch(); };
                 PreviewScroll.BeginAnimation(FrameworkElement.HeightProperty, grow);
             }
         }
@@ -450,12 +472,32 @@ public partial class SearchPanel : Window
     {
         double pad = paneVisible
             ? PreviewPaneOverhead
-              + (_previewExpanded ? PreviewHandleHeight + PreviewScroll.MaxHeight : PreviewHeaderHeight)
+              + PreviewHeaderHeight + (_previewExpanded ? PreviewScroll.MaxHeight : 0)
               + PreviewPaneMarginV + PreviewScrollGap
             : 0;
+        if (pad > ActiveList.Padding.Bottom) KeepSelectionVisible(ActiveList);
         Results.Padding = new Thickness(0, 0, 0, pad);
         BrowseList.Padding = new Thickness(0, 0, 0, pad);
-        CategoryRail.Padding = new Thickness(0, 0, 0, pad);
+    }
+
+    private void OnViewportChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged && sender == ActiveList)
+            KeepSelectionVisible(ActiveList);
+    }
+
+    // A short monitor can constrain the list after the first ScrollIntoView. Wait
+    // for the new viewport, and ignore work queued for a previous selection.
+    private void KeepSelectionVisible(ListBox list)
+    {
+        if (list.SelectedItem is not SearchHit hit) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!list.IsVisible || !ReferenceEquals(list.SelectedItem, hit)) return;
+            if (list.ItemContainerGenerator.ContainerFromItem(hit) is ListBoxItem row)
+                row.BringIntoView();
+            else list.ScrollIntoView(hit);
+        }));
     }
 
     private void PlaceTopCenter(Rect wa)
@@ -538,45 +580,65 @@ public partial class SearchPanel : Window
         Height = Math.Max(MinHeight, Height + e.VerticalChange);
     }
 
-    private void PlayIntro()
+    private void EndComposition(object sender, RoutedEventArgs e)
     {
-        var root = (UIElement)Content;
-        var tt = new TranslateTransform(0, 8);
-        root.RenderTransform = tt;
-        root.Opacity = 0;
-        root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-        tt.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(160))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        if (!_composing) return;
+        _composing = false;
+        // The TextBox may apply the commit (or restore the cancelled text) after this event.
+        QueueRefresh();
     }
 
-    private void OnQueryChanged(object sender, RoutedEventArgs e) { _debounce.Stop(); _debounce.Start(); }
+    private void OnQueryChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_composing) QueueRefresh();
+    }
+
+    private async void QueueRefresh()
+    {
+        int revision = ++_queryRevision;
+        // Leave two 60 Hz frames for a burst. A shortcut can consume it synchronously;
+        // an older continuation must never reset the resulting selection.
+        await System.Threading.Tasks.Task.Delay(32).ConfigureAwait(false);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (revision == _queryRevision && !_composing && !ResultsAreCurrent) Refresh();
+        }));
+    }
 
     private bool Browsing => BrowseView.Visibility == Visibility.Visible;
+    private bool ResultsAreCurrent => _displayedQuery == (Query.Text, _scope, AppState.Current.DataVersion);
 
-    // Empty query -> browse by category; typed query -> flat ranked search.
-    private void Refresh()
+    // A chosen category stays active when the user clears just the keywords.
+    private bool Refresh()
     {
-        if (string.IsNullOrWhiteSpace(Query.Text)) ShowBrowse();
-        else ShowSearch();
+        ++_queryRevision;
+        if (_composing) return false;
+        SyncScopePicker();
+        if (_scope == null && string.IsNullOrWhiteSpace(Query.Text)) ShowBrowse();
+        else
+        {
+            // Keep the keyboard hook thread responsive. Build completion retries this query.
+            if (!AppState.Current.Search.IsBuilt) return false;
+            ShowSearch();
+        }
+        _displayedQuery = (Query.Text, _scope, AppState.Current.DataVersion);
+        return true;
     }
 
-    /// <summary>Re-run the current query because the index finished building underneath it. Readers
-    /// only join an unfinished build for a bounded time (SearchIndex.ReaderJoinTimeout — the UI
-    /// thread carries the keyboard hooks and cannot be blocked longer), so a panel summoned during a
-    /// cold start can have shown "no results" from a half-built index. Only the typed case: browsing
-    /// reads AppState.Categories, which never went through the index.</summary>
+    /// <summary>Retry a typed query deferred during indexing. Browsing reads AppState.Categories
+    /// directly and keeps its current selection.</summary>
     internal void RefreshAfterIndexBuild()
     {
-        if (!string.IsNullOrWhiteSpace(Query.Text)) ShowSearch();
+        if ((_scope != null || !string.IsNullOrWhiteSpace(Query.Text)) && !ResultsAreCurrent) Refresh();
     }
 
     private void ShowBrowse()
     {
         var loc = LocalizationService.Instance;
         HighlightQuery = "";
+        Results.ItemsSource = null;
         var cats = AppState.Current.Categories;
-        if (cats.Count == 0 || cats.Sum(c => c.Snippets.Count) == 0)
+        if (!cats.Any(c => c.Snippets.Count != 0))
         {
             BrowseView.Visibility = Visibility.Collapsed;
             Results.Visibility = Visibility.Collapsed;
@@ -597,55 +659,15 @@ public partial class SearchPanel : Window
         BrowseView.Visibility = Visibility.Visible;
         HintCat.Visibility = Visibility.Visible;
 
-        // Prepend virtual categories: 最近常用 (usage) and 收藏 (favorites), when present.
-        var recent = AppState.Current.Recents(9);
-        _recents = recent.Count > 0 ? new Category { Name = loc["Search.Recents"], Snippets = recent } : null;
-        var favs = AppState.Current.Favorites(50);
-        _favorites = favs.Count > 0 ? new Category { Name = loc["Search.Favorites"], Snippets = favs } : null;
-
-        var railItems = new List<Category>();
-        if (_recents != null) railItems.Add(_recents);
-        if (_favorites != null) railItems.Add(_favorites);
-        railItems.AddRange(cats);
-
-        CategoryRail.ItemsSource = railItems;
-        CategoryRail.SelectedItem = ResolveLastCategory(railItems) ?? railItems[0];
-        PopulateBrowseList();
-        SetHints(hasRows: BrowseList.Items.Count > 0, canCreate: false);
-    }
-
-    // Stable keys so the remembered category survives a language switch
-    // (虚拟分类的名字会随语言变，真实分类用用户起的名字).
-    private Category? ResolveLastCategory(List<Category> rail)
-    {
-        var key = AppState.Current.LastCategory;
-        if (key == "@recents") return _recents;
-        if (key == "@favorites") return _favorites;
-        return rail.FirstOrDefault(c => c.Name == key);
-    }
-
-    private void OnCategoryChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (CategoryRail.SelectedItem is Category c)
-            AppState.Current.LastCategory =
-                ReferenceEquals(c, _recents) ? "@recents"
-                : ReferenceEquals(c, _favorites) ? "@favorites"
-                : c.Name;
-        PopulateBrowseList();
+        UpdateShortcuts();
+        CategoryRail.ItemsSource = cats;
+        SelectGroup(InitialGroup());
     }
 
     private void OnSnippetSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
 
-    /// <summary>
-    /// Roughly how much of a body the row's own subtitle already shows, in half-width units. The
-    /// subtitle renders the first line at 12.5px across ~460 DIP: ~70 half-width characters, or ~35
-    /// full-width ones. Measured as WIDTH, not character count — a plain count is whichever script's
-    /// answer you picked, and was wrong by 2× for the other, which is how a Latin line that fitted
-    /// the subtitle entirely still got a preview pane repeating it verbatim.
-    /// Deliberately conservative: overshooting shows a redundant preview, undershooting HIDES text
-    /// the user cannot otherwise read.
-    /// </summary>
-    private const int SubtitleVisibleWidth = 70;
+    // Leave room for the output label and category rail on narrow panels.
+    private const int SubtitleVisibleWidth = 38;
 
     /// <summary>Does the preview pane show the user anything the row doesn't already?</summary>
     private static bool PreviewAddsAnything(string body) =>
@@ -669,6 +691,10 @@ public partial class SearchPanel : Window
         // Whether the pane gets space at all is CapPreview/ApplyPreviewSpace's arithmetic; this
         // only decides whether the selection has anything to show.
         int gen = ++_previewImageGen;
+        _pageStarts.Clear();
+        _previewStats = _previewExcerpt = "";
+        ViewPicture.Visibility = Visibility.Collapsed;
+        PreviewScroll.ScrollToTop();
         PreviewImage.Source = null;
         PreviewImage.Visibility = Visibility.Collapsed;
         PreviewText.Visibility = Visibility.Collapsed;
@@ -685,39 +711,33 @@ public partial class SearchPanel : Window
         if (!ReferenceEquals(_previewHit?.Snippet, hit.Snippet)) _previewExpanded = false;
         _previewHit = hit;
         var sn = hit.Snippet;
+        UpdateOutputAction();
         if (sn.IsImage)
         {
             // Decode off the UI thread; a OneDrive placeholder can take seconds to materialize.
-            // Image files are internal GUIDs; show the localized image label, not that file name.
-            // The label is UI text, so it keeps the window's direction (RTL included).
-            PreviewSummary.Text = LocalizationService.Instance["Manager.ImageSection"];
-            // The text branch above sets a local content direction; clear it so this UI label
-            // follows the window (RTL included) instead of the previously selected body.
-            PreviewSummary.ClearValue(FlowDirectionProperty);
             _previewWanted = false;
             CapPreview();
             var image = await ImageLoader.LoadAsync(sn.ImagePath, 960);
             if (gen != _previewImageGen || !ReferenceEquals(_previewHit?.Snippet, sn)) return;
+            _previewWanted = true;
             if (image != null)
             {
-                PreviewImage.Source = image;
-                PreviewImage.Visibility = Visibility.Visible;
-                _previewWanted = true;
+                SetPicture(image);
+            }
+            else
+            {
+                Highlight.SetStart(PreviewText, -1);
+                Highlight.SetText(PreviewText, _previewExcerpt = LocalizationService.Instance["Image.Error"]);
+                PreviewText.Visibility = Visibility.Visible;
             }
         }
         else if (!string.IsNullOrEmpty(sn.Body) && PreviewAddsAnything(sn.Body))
         {
-            // The pane shows ~150px; a full multi-hundred-KB body would make WPF lay out
-            // every wrapped line and stall selection. Preview only needs the head.
-            const int previewMaxChars = 2000;
-            PreviewText.Text = Core.SnippetNaming.Ellipsize(sn.Body, previewMaxChars, " …");
-            // The body is the user's text — read it in its own direction, not the UI's.
-            PreviewText.FlowDirection = Core.BidiText.IsRightToLeft(sn.Body)
-                ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            _previewExcerpt = BodyLineConverter.Excerpt(hit, HighlightQuery, continuation: true);
+            _previewStats = string.Format(LocalizationService.Instance["Manager.BodyStats"],
+                BodyStatus.LogicalLineCount(sn.Body), BodyStatus.CharCount(sn.Body));
+            PreparePages(hit);
             PreviewText.Visibility = Visibility.Visible;
-            int nl = sn.Body.IndexOfAny(new[] { '\r', '\n' });
-            PreviewSummary.Text = (nl < 0 ? sn.Body : sn.Body[..nl]).Trim();
-            PreviewSummary.FlowDirection = PreviewText.FlowDirection;
             _previewWanted = true;
         }
         else
@@ -727,57 +747,29 @@ public partial class SearchPanel : Window
         CapPreview();
     }
 
-    private void PopulateBrowseList()
-    {
-        if (CategoryRail.SelectedItem is not Category cat)
-        {
-            BrowseList.ItemsSource = null;
-            CountText.Text = "";
-            return;
-        }
-        // Virtual categories (recents/favorites) show each snippet's real category as a
-        // chip; normal categories keep the user's manual (file) order and hide the chip.
-        bool isVirtual = ReferenceEquals(cat, _recents) || ReferenceEquals(cat, _favorites);
-        var hits = cat.Snippets.Select(s => new SearchHit(s, isVirtual ? AppState.Current.CategoryOf(s.Id) : "", 0)).ToList();
-        BrowseList.ItemsSource = hits;
-        BrowseList.SelectedIndex = hits.Count > 0 ? 0 : -1;
-        CountText.Text = hits.Count == 0 ? "" : string.Format(LocalizationService.Instance["Search.Count.Browse"], hits.Count);
-    }
-
-    /// <summary>Split "@分类 关键词" into (category, keywords); no @-prefix → (null, query).</summary>
+    /// <summary>Only a known category scopes the query. Preserve literal @-text for both search
+    /// and snippet creation when the token is an email address or a handle.</summary>
     private static (string? Category, string Keywords) ParseQuery(string raw)
     {
         var q = raw.TrimStart();
         if (!q.StartsWith('@') || q.Length < 2) return (null, raw);
-        int sp = q.IndexOfAny(new[] { ' ', '\t', '　' });
-        return sp < 0
-            ? (q[1..], "")                       // "@模板" — browse the whole category
-            : (q[1..sp], q[(sp + 1)..]);         // "@模板 会议" — search within it
+        int sp = q.AsSpan().IndexOfAny(' ', '\t', '　');
+        var category = sp < 0 ? q[1..] : q[1..sp];
+        if (!AppState.Current.Search.HasCategory(category)) return (null, raw);
+        return (category, sp < 0 ? "" : q[(sp + 1)..]);
     }
 
     private void ShowSearch()
     {
-        // The index builds on a background thread (see SearchIndex.Build) and its readers join that
-        // build. Joining from HERE would block the UI thread — the same thread the two keyboard
-        // hooks are dispatched on — and past 300ms Windows drops those hooks for the session. On a
-        // cold start the user can out-run the build, so leave the current view alone; App's
-        // BuildCompleted handler calls RefreshAfterIndexBuild the moment there is something to find.
-        if (!AppState.Current.Search.IsBuilt) return;
-
+        FavoriteIds ??= AppState.Current.Usage.FavoriteIds.ToHashSet();
         var loc = LocalizationService.Instance;
         BrowseView.Visibility = Visibility.Collapsed;
         HintCat.Visibility = Visibility.Collapsed;
 
-        var (category, keywords) = ParseQuery(Query.Text);
-        if (category != null && !AppState.Current.Search.HasCategory(category))
-        {
-            // Not a category — the user is searching for literal @-text (an email, a handle).
-            category = null;
-            keywords = Query.Text;
-        }
+        var (category, keywords) = CurrentQuery();
         HighlightQuery = keywords;
 
-        var hits = AppState.Current.Search.Search(keywords, category: category);
+        var hits = AppState.Current.Search.Search(keywords, category: category, exactCategory: _scope != null);
         Results.ItemsSource = hits;
         CountText.Text = hits.Count == 0 ? "" : string.Format(loc["Search.Count.Hits"], hits.Count);
 
@@ -791,28 +783,30 @@ public partial class SearchPanel : Window
         else
         {
             Results.Visibility = Visibility.Collapsed;
-            ShowEmpty(string.Format(loc["Search.NoMatch"], Query.Text.Trim()), loc["Search.NoMatch.Sub"]);
-            // Preview the text that will actually become the body — the stripped keywords, not the
-            // raw "@category …" — so the button matches what CreateNew produces.
-            CreateButton.Content = string.Format(loc["Search.CreateNew"], keywords.Trim());
-            CreateButton.Visibility = Visibility.Visible;
+            ShowNoMatches(category, keywords);
         }
     }
 
     /// <summary>
     /// Point the footer legend at what the keys actually do right now. With no rows there is nothing
-    /// to select and Enter creates rather than sends — advertising "选择 / 发送" over an empty list
-    /// promises two things that don't happen.
+    /// to select; in search mode Enter creates instead of sending, while an empty category has no
+    /// create hint — advertising "选择 / 发送" over an empty list promises things that don't happen.
     /// </summary>
     private void SetHints(bool hasRows, bool canCreate)
     {
-        HintNav.Visibility = HintSend.Visibility = HintQuick.Visibility =
+        int count = hasRows ? ActiveList.Items.Count : 0;
+        QuickRange.Text = count > 1 ? $"Alt+1–{Math.Min(count, 9)}" : "Alt+1";
+        if (hasRows) UpdateOutputAction();
+        HintNav.Visibility = count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        HintSend.Visibility = HintQuick.Visibility =
             hasRows ? Visibility.Visible : Visibility.Collapsed;
         HintCreate.Visibility = !hasRows && canCreate ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowEmpty(string title, string sub)
     {
+        UpdateBrowseMargins();
+        EmptyIcon.Visibility = SearchAllButton.Visibility = Visibility.Collapsed;
         EmptyState.Visibility = Visibility.Visible;
         _previewWanted = false;
         CapPreview();   // through the arbiter, so the lists lose the padding they reserved
@@ -834,28 +828,10 @@ public partial class SearchPanel : Window
     /// </summary>
     private void CreateNew()
     {
-        var (scoped, keywords) = ParseQuery(Query.Text);
-        string text;
-        string? catHint;
-        // Decide "is this a category directive" with the SAME test the search uses (HasCategory), so
-        // the empty-state button preview and the created body can't diverge. Home only when the token
-        // is ALSO an exact category name (the Manager homes by exact ordinal match); HasCategory is
-        // fuzzy (prefix/substring), so a partial "@Wor" strips the body but falls to current/first.
-        if (scoped != null && AppState.Current.Search.HasCategory(scoped))
-        {
-            text = keywords.Trim();
-            var home = AppState.Current.Categories.FirstOrDefault(c => string.Equals(c.Name, scoped, StringComparison.OrdinalIgnoreCase));
-            catHint = home?.Name;
-        }
-        else
-        {
-            text = Query.Text.Trim();
-            // The real category being browsed (if any) becomes the snippet's home; else the Manager
-            // picks its current/first. Pass the NAME as a hint — the Manager resolves it against its
-            // own model.
-            catHint = (Browsing && CategoryRail.SelectedItem is Category sel
-                && !ReferenceEquals(sel, _recents) && !ReferenceEquals(sel, _favorites)) ? sel.Name : null;
-        }
+        var (scoped, keywords) = CurrentQuery();
+        string text = keywords.Trim();
+        var catHint = scoped != null ? Destination(scoped) :
+            Browsing && text.Length == 0 ? (CategoryRail.SelectedItem as Category)?.Name : null;
         Hide();
 
         // First-line name (surrogate-safe, capped); empty text leaves it blank so the Manager falls
@@ -904,54 +880,91 @@ public partial class SearchPanel : Window
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
-        // Enter belongs to the focused action, rather than sending a snippet behind it.
-        if (key == Key.Enter && Keyboard.FocusedElement is Button)
-        {
-            base.OnPreviewKeyDown(e);
-            return;
-        }
+        if (HandleShortcut(key, Keyboard.Modifiers)) e.Handled = true;
+        base.OnPreviewKeyDown(e);
+    }
 
-        // Alt+1..9 → instantly send the Nth visible snippet.
-        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && key >= Key.D1 && key <= Key.D9)
+    internal bool HandleShortcut(Key key, ModifierKeys modifiers)
+    {
+        // The candidate list owns Enter, digits, arrows and Escape until the IME commits.
+        if (_composing || ScopePicker.IsDropDownOpen) return false;
+        if (key == Key.P && modifiers == ModifierKeys.Control)
+        {
+            PinButton.IsChecked = !IsPinned;
+            if (IsActive) Query.Focus();
+            return true;
+        }
+        if (key == Key.F1 && modifiers == ModifierKeys.None)
+        {
+            ShortcutButton.IsChecked = ShortcutButton.IsChecked != true;
+            return true;
+        }
+        if (key == Key.F && modifiers == ModifierKeys.Control)
+        {
+            Query.Focus();
+            Query.SelectAll();
+            return true;
+        }
+        if (key == Key.Down && modifiers == ModifierKeys.Alt && ScopePicker.IsEnabled)
+        {
+            ScopePicker.Focus();
+            ScopePicker.IsDropDownOpen = true;
+            return true;
+        }
+        if (ScopePicker.IsKeyboardFocusWithin) return false;
+        // Enter belongs to the focused action, rather than sending a snippet behind it.
+        if (key == Key.Enter && Keyboard.FocusedElement is ButtonBase) return false;
+
+        if (_previewExpanded && PreviewScroll.IsVisible && modifiers == ModifierKeys.None && key is Key.PageDown or Key.PageUp)
+        {
+            bool down = key == Key.PageDown;
+            if (down && PreviewScroll.VerticalOffset < PreviewScroll.ScrollableHeight) PreviewScroll.PageDown();
+            else if (!down && PreviewScroll.VerticalOffset > 0) PreviewScroll.PageUp();
+            else if (_pageStarts.Count > 1) ShowPage(_page + (down ? 1 : -1), !down);
+            return true;
+        }
+        bool quickSend = (modifiers & ModifierKeys.Alt) != 0 && key >= Key.D1 && key <= Key.D9;
+        bool groupShortcut = modifiers == ModifierKeys.Control && key is Key.D1 or Key.D2;
+        bool targetsRow = quickSend || groupShortcut || key is Key.Enter or Key.Down or Key.Up or Key.Left or Key.Right
+            || ((modifiers & ModifierKeys.Control) != 0 && key is Key.D or Key.E);
+        // A shortcut can arrive before the debounce tick or after a library reload. Keep a
+        // user's selection when the rows are current, and never act on a previous query's row.
+        if (targetsRow && !ResultsAreCurrent && !Refresh())
+            return key is not (Key.Left or Key.Right);
+        if (quickSend)
         {
             QuickSend(key - Key.D1);
-            e.Handled = true;
-            base.OnPreviewKeyDown(e);
-            return;
+            return true;
         }
 
         switch (key)
         {
-            case Key.Down: Move(ActiveList, 1); e.Handled = true; break;
-            case Key.Up: Move(ActiveList, -1); e.Handled = true; break;
-            case Key.Left when Browsing: Move(CategoryRail, -1); e.Handled = true; break;
-            case Key.Right when Browsing: Move(CategoryRail, 1); e.Handled = true; break;
+            case Key.Down: Move(ActiveList, 1); return true;
+            case Key.Up: Move(ActiveList, -1); return true;
+            case Key.Left when Browsing: SelectGroup(GroupIndex - 1); return true;
+            case Key.Right when Browsing: SelectGroup(GroupIndex + 1); return true;
+            case Key.D1 or Key.D2 when Browsing && groupShortcut:
+                SelectGroup(key == Key.D1 ? 0 : 1); return true;
             case Key.Enter:
-                if (!Browsing && Results.Items.Count == 0 && Query.Text.Trim().Length > 0) CreateNew();
+                if (!Browsing && Results.Items.Count == 0 && (_scope != null || Query.Text.Trim().Length > 0)) CreateNew();
                 else Output();
-                e.Handled = true;
-                break;
-            case Key.Escape: Hide(); e.Handled = true; break;
-            case Key.Space when TryTogglePreviewKey(key, Keyboard.Modifiers):
-                e.Handled = true; break;
-            case Key.D when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
-                ToggleFavoriteSelected(); e.Handled = true; break;
-            case Key.N when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
-                CreateNew(); e.Handled = true; break;
-            case Key.E when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
-                EditSelected(); e.Handled = true; break;
+                return true;
+            case Key.Escape: Hide(); return true;
+            case Key.Space when TryTogglePreviewKey(key, modifiers):
+                return true;
+            case Key.D when (modifiers & ModifierKeys.Control) != 0:
+                ToggleFavoriteSelected(); return true;
+            case Key.N when (modifiers & ModifierKeys.Control) != 0:
+                CreateNew(); return true;
+            case Key.E when (modifiers & ModifierKeys.Control) != 0:
+                EditSelected(); return true;
         }
-        base.OnPreviewKeyDown(e);
+        return false;
     }
 
     private void ToggleFavoriteSelected()
     {
-        if (ActiveList.SelectedItem is not SearchHit hit) return;
-        int idx = ActiveList.SelectedIndex;
-        AppState.Current.ToggleFavorite(hit.Snippet.Id);
-        // Rebuild rows so the star updates; keep the caret on the same row.
-        if (Browsing) PopulateBrowseList(); else ShowSearch();
-        if (idx >= 0 && idx < ActiveList.Items.Count) ActiveList.SelectedIndex = idx;
+        if (ActiveList.SelectedItem is SearchHit hit) ToggleFavorite(hit);
     }
 
     private void QuickSend(int index)
@@ -961,9 +974,28 @@ public partial class SearchPanel : Window
         Output();
     }
 
-    private void OnResultsDoubleClick(object sender, MouseButtonEventArgs e) => Output();
+    private void OnResultsDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || AppState.Current.Settings.ClickToSend || !ResultsAreCurrent) return;
+        if (sender != ActiveList || e.OriginalSource is not DependencyObject source
+            || FindAncestor<Button>(source) != null
+            || ItemsControl.ContainerFromElement(ActiveList, source) is not ListBoxItem row) return;
+
+        row.IsSelected = true;
+        e.Handled = true;
+        Output();
+    }
 
     // ---------- row context menu ----------
+    private void OnRowMenuOpened(object sender, RoutedEventArgs e)
+    {
+        var menu = (ContextMenu)sender;
+        var favorite = menu.Items.OfType<MenuItem>().Single(item => item.Tag is "Favorite");
+        bool saved = ActiveList.SelectedItem is SearchHit hit && AppState.Current.IsFavorite(hit.Snippet.Id);
+        favorite.Header = LocalizationService.Instance[saved ? "Ctx.Unfavorite" : "Ctx.Favorite"];
+        if (favorite.Icon is TextBlock star) star.Text = saved ? "\uE735" : "\uE734";
+    }
+
     private void OnRowRightClick(object sender, MouseButtonEventArgs e)
     {
         // Right-click doesn't select in a ListBox by default — select the row under the cursor.
@@ -976,20 +1008,33 @@ public partial class SearchPanel : Window
     {
         if (ActiveList.SelectedItem is not SearchHit hit) return;
         var sn = hit.Snippet;
+        int summon = _summonId;
+        int request = ++_feedbackRequest;
+        int revision = _queryRevision;
         if (sn.IsImage)
         {
             var b = await ImageLoader.LoadAsync(sn.ImagePath);
-            if (b == null) return;
-            if (!PasteEngine.ReportOutput(PasteEngine.CopyImage(b))) return;
+            if (b == null || !CanFinishImageOutput(summon)) return;
+            if (!ReportOutput(PasteEngine.CopyImage(b))) return;
         }
         else
         {
             var resolved = BodyResolver.Resolve(sn.Body, sn.UseVariables);
             if (resolved == null) return;   // cancelled — copy nothing, keep the panel open
-            if (!PasteEngine.ReportOutput(PasteEngine.CopyText(resolved.Text))) return;
+            if (!ReportOutput(PasteEngine.CopyText(resolved.Text))) return;
         }
-        AppState.Current.RecordUse(sn.Id);
-        if (!_pinned) Hide();
+        RecordPanelUse(sn.Id);
+        if (summon != _summonId || request != _feedbackRequest) return;
+        if (!IsPinned) Hide();
+        else
+        {
+            ShowOutputFeedback("Search.Copied");
+            if (revision == _queryRevision && !_composing && IsActive)
+            {
+                Query.Focus();
+                Query.SelectAll();
+            }
+        }
     }
 
     private void OnCtxFavorite(object sender, RoutedEventArgs e) => ToggleFavoriteSelected();
@@ -998,8 +1043,8 @@ public partial class SearchPanel : Window
 
     private void OnListClick(object sender, MouseButtonEventArgs e)
     {
-        if (!AppState.Current.Settings.ClickToSend) return;
-        if (e.OriginalSource is DependencyObject src && FindAncestor<ListBoxItem>(src) != null)
+        if (!AppState.Current.Settings.ClickToSend || !ResultsAreCurrent) return;
+        if (e.OriginalSource is DependencyObject src && FindAncestor<Button>(src) == null && FindAncestor<ListBoxItem>(src) != null)
             Output();
     }
 
@@ -1014,6 +1059,10 @@ public partial class SearchPanel : Window
         list.ScrollIntoView(list.SelectedItem);
     }
 
+    // The singleton can already be visible again for a different target when image decoding
+    // finishes. Visibility alone cannot distinguish the abandoned request from the new panel.
+    internal bool CanFinishImageOutput(int summon) => summon == _summonId && IsVisible;
+
     private bool _sending;
 
     private bool ReportOutput(bool success, string? successMessage = null)
@@ -1022,6 +1071,7 @@ public partial class SearchPanel : Window
         // Output hides before variable prompts and foreground handoff. A failed copy must
         // bring back the same results so the user can retry without summoning and searching again.
         if (!IsVisible) Show();
+        ShowOutputFeedback("Msg.OutputFailed", warning: true);
         Query.Focus();
         return false;
     }
@@ -1032,7 +1082,10 @@ public partial class SearchPanel : Window
         if (ActiveList.SelectedItem is not SearchHit hit) return;
         var sn = hit.Snippet;
         _sending = true;
+        int request = ++_feedbackRequest;
+        int revision = _queryRevision;
         var target = _target;
+        int summon = _summonId;
         try
         {
             string? text = null;
@@ -1042,21 +1095,18 @@ public partial class SearchPanel : Window
             if (sn.IsImage)
             {
                 image = await ImageLoader.LoadAsync(sn.ImagePath);
-                if (image == null) return;   // missing/unreadable: leave the panel up
-                // A slow decode (OneDrive placeholder) can outlive the panel: if the user
-                // dismissed it or switched apps, do not steal focus back and paste.
-                if (!IsVisible && !_pinned) return;
-                if (!_pinned) Hide();
+                if (image == null || !CanFinishImageOutput(summon)) return;
+                if (!IsPinned) Hide();
             }
             else
             {
-                if (!_pinned) Hide();   // hide before a modal variable prompt would sit behind Topmost
+                if (!IsPinned) Hide();   // hide before a modal variable prompt would sit behind Topmost
                 var resolved = BodyResolver.Resolve(sn.Body, sn.UseVariables);
                 if (resolved == null)
                 {
                     // Cancelling the prompt must return the user to the results they were
                     // looking at, not leave them in the target app with the panel gone.
-                    if (!_pinned)
+                    if (!IsPinned)
                     {
                         Show();
                         App.BringToFront(this);
@@ -1070,7 +1120,7 @@ public partial class SearchPanel : Window
             }
 
             var settings = AppState.Current.Settings;
-            var pinned = _pinned;
+            var pinned = IsPinned;
 
             // Per-snippet output override beats the global settings ("" = follow global). No paste target
             // (the panel was opened BY launching the app, so the "previous window" is just whatever the
@@ -1080,26 +1130,38 @@ public partial class SearchPanel : Window
             var output = OutputPolicy.Resolve(mode, settings.CopyToClipboardOnly, settings.AutoSend, hasCursor);
             bool noTarget = target == IntPtr.Zero;
             bool copyOnly = output.CopyOnly || noTarget;
-            // Only the implicit no-target fallback is surprising: the footer says "send", but
-            // there is nowhere to paste. It gets Msg.NoTarget with the direct-paste recovery;
-            // a real paste failure below keeps Msg.TargetLost. Explicit copy needs no explanation.
+            // Explain the implicit fallback, but keep explicit copies quiet outside the panel.
             bool explainCopy = noTarget && mode != "copy"
                                && !(mode.Length == 0 && settings.CopyToClipboardOnly);
+
+            void ReturnToPanel()
+            {
+                if (pinned && request == _feedbackRequest && revision == _queryRevision)
+                    _ = ReactivatePinnedAsync(summon);
+            }
+
+            void FeedbackForRequest(string key, bool warning = false)
+            {
+                if (summon == _summonId && request == _feedbackRequest && IsPinned && IsVisible)
+                    ShowOutputFeedback(key, warning);
+            }
 
             if (copyOnly)
             {
                 // Just put it on the clipboard; the user pastes it themselves.
                 _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (summon != _summonId) return;
                     bool copied = image != null
                         ? PasteEngine.CopyImage(image)
                         : text != null && PasteEngine.CopyText(text);
                     if (!ReportOutput(copied)) return;
-                    AppState.Current.RecordUse(sn.Id);
+                    RecordPanelUse(sn.Id);
+                    FeedbackForRequest("Search.Copied");
                     if (explainCopy && copied)
                         (Application.Current as App)?.Notify(
                             LocalizationService.Instance["Msg.NoTarget"], warning: true);
-                    if (pinned) ReactivatePinned();
+                    ReturnToPanel();
                 }), DispatcherPriority.Background);
                 return;
             }
@@ -1112,41 +1174,53 @@ public partial class SearchPanel : Window
 
             void CopyInstead()
             {
+                if (summon != _summonId) return;
                 bool copied = image != null ? PasteEngine.CopyImage(image) : text != null && PasteEngine.CopyText(text);
                 if (!ReportOutput(copied, "Msg.TargetLost")) return;
-                AppState.Current.RecordUse(sn.Id);
-                if (pinned) ReactivatePinned();
+                FeedbackForRequest("Search.Copied", warning: true);
+                RecordPanelUse(sn.Id);
+                ReturnToPanel();
+            }
+
+            void EnterCompleted(bool pressed)
+            {
+                if (summon != _summonId || request != _feedbackRequest) return;
+                if (!pressed && !IsVisible)
+                    (Application.Current as App)?.Notify(LocalizationService.Instance["Search.EnterSkipped"], warning: true);
+                else FeedbackForRequest(pressed ? "Search.EnterPressed" : "Search.EnterSkipped", !pressed);
             }
 
             ForegroundTarget.WhenForeground(target, () =>
             {
+                if (summon != _summonId) return;
                 bool pasted = image != null
-                    ? PasteEngine.PasteImage(image, autoSend, restoreClipboard: restore, target: target)
-                    : text != null && PasteEngine.Paste(text, restore, autoSend, caret, target);
+                    ? PasteEngine.PasteImage(image, autoSend, restoreClipboard: restore, target: target, enterCompleted: EnterCompleted)
+                    : text != null && PasteEngine.Paste(text, restore, autoSend, caret, target, EnterCompleted);
                 if (!pasted) { CopyInstead(); return; }
-                AppState.Current.RecordUse(sn.Id);
-                if (pinned) ReactivatePinned();
+                if (!autoSend) FeedbackForRequest("Search.Pasted");
+                RecordPanelUse(sn.Id);
+                ReturnToPanel();
             }, CopyInstead);
         }
         finally { _sending = false; }
     }
 
-    private void ReactivatePinned() =>
-        System.Threading.Tasks.Task.Delay(160).ContinueWith(_ =>
-            Dispatcher.Invoke(() =>
-            {
-                // Pinned (连发) mode keeps the panel as the active input surface for the next pick,
-                // so unconditionally reset the search box and pull the foreground back to it. The
-                // send handed foreground to the target app (paste path) or the panel kept it
-                // (copy-only) — either way StealForeground attaches to whatever holds it now and
-                // raises us; ForceForeground(self) no-ops on our own thread and bare Activate is
-                // foreground-locked. Grabbing back even if the user just moved elsewhere is the
-                // point of pinning — to stop, close/unpin the panel.
-                Query.Text = "";
-                NativeMethods.StealForeground(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-                Activate();
-                Query.Focus();
-            }));
+    internal async Task ReactivatePinnedAsync(int summon)
+    {
+        int request = _feedbackRequest, revision = _queryRevision;
+        // Let the paste and optional Enter reach their target. A newer search, scope,
+        // output or IME composition owns the input field once the user moves on.
+        await Task.Delay(160);
+        if (summon != _summonId || !IsPinned || !IsVisible || _composing || ScopePicker.IsDropDownOpen
+            || request != _feedbackRequest || revision != _queryRevision) return;
+        if (!IsActive && !App.InSmoke)
+        {
+            NativeMethods.StealForeground(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            Activate();
+        }
+        if (IsActive) Query.Focus();
+        Query.SelectAll();
+    }
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
@@ -1154,22 +1228,21 @@ public partial class SearchPanel : Window
         SaveBounds();
         // Same guard as the foreground hook: a summon that hasn't landed yet deactivates us
         // spuriously, and hiding on it is the flash.
-        if (!_pinned && !_settling) Hide();
+        // Opening our modal image viewer deactivates its owner. The foreign-process guard stays active.
+        if (!IsPinned && !_settling && !OwnedWindows.OfType<ImageViewer>().Any()) Hide();
     }
 
-    private void OnTogglePin(object sender, RoutedEventArgs e)
+    private void OnToolToggle(object sender, RoutedEventArgs e)
     {
-        _pinned = !_pinned;
-        // Glyph AND colour: the accent tint alone collided with the hover brighten, so pinned vs
-        // resting was unreadable at a glance. E718 is the outline pin, E840 the filled one.
-        PinButton.Foreground = (Brush)FindResource(_pinned ? "Brush.Accent" : "Brush.TextMuted");
-        PinButton.Content = _pinned ? "\uE840" : "\uE718";
+        if (IsActive) Query.Focus();
     }
 
     private void OnInputDrag(object sender, MouseButtonEventArgs e)
     {
         // Drag the borderless panel by its input row (but not when clicking into the search box).
-        if (e.OriginalSource is TextBox || e.ButtonState != MouseButtonState.Pressed) return;
+        if (e.ButtonState != MouseButtonState.Pressed || e.OriginalSource is not DependencyObject source
+            || FindAncestor<TextBox>(source) != null || FindAncestor<ComboBox>(source) != null
+            || FindAncestor<ButtonBase>(source) != null) return;
         try { DragMove(); } catch { /* not draggable right now */ }
     }
 }

@@ -17,7 +17,6 @@ public sealed class PlaceholderLayer : FrameworkElement
 {
     private TextBox? _editor;
     private IReadOnlyList<TokenSpan> _spans = System.Array.Empty<TokenSpan>();
-    private bool _enabled;
 
     /// <summary>Bind to the TextBox whose text this layer decorates. Call once.</summary>
     public void Attach(TextBox editor)
@@ -26,16 +25,19 @@ public sealed class PlaceholderLayer : FrameworkElement
         IsHitTestVisible = false;   // clicks belong to the TextBox on top
     }
 
-    /// <summary>New spans to draw. <paramref name="enabled"/> false paints nothing —
-    /// that's the "placeholders not enabled for this snippet" case.</summary>
-    public void Update(IReadOnlyList<TokenSpan> spans, bool enabled)
+    private bool _highlightSelection;
+
+    public void Update(IReadOnlyList<TokenSpan> spans, bool highlightSelection)
     {
+        // Removing the last capsule needs one redraw. Subsequent empty updates need none.
+        if (!_highlightSelection && !highlightSelection && _spans.Count == 0 && spans.Count == 0) return;
+        _highlightSelection = highlightSelection;
         _spans = spans;
-        _enabled = enabled;
         InvalidateVisual();
     }
 
     // Frozen once: OnRender runs on every keystroke and scroll tick.
+    private static readonly Pen MatchPen = FrozenPen(0xFF, 0x3D, 0xC2, 0xA0, 1.5);
     private static readonly Brush VarFill = Frozen(0x22, 0x3D, 0xC2, 0xA0);
     private static readonly Pen VarPen = FrozenPen(0x66, 0x3D, 0xC2, 0xA0);
     private static readonly Brush AutoFill = Frozen(0x22, 0xF2, 0xB4, 0x57);
@@ -73,7 +75,13 @@ public sealed class PlaceholderLayer : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (!_enabled || _editor is not { } tb || _spans.Count == 0) return;
+        if (_editor is not { } tb) return;
+        // WPF dims the inactive selection while the find box has focus.
+        if (_highlightSelection && tb.SelectionLength > 0)
+            foreach (var rect in RectsFor(tb, tb.SelectionStart, tb.SelectionLength))
+                Capsule(dc, rect, VarFill, MatchPen);
+
+        if (_spans.Count == 0) return;
 
         if (!VisibleRange(tb, out int from, out int to)) return;
 

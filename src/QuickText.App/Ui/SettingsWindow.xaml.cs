@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,9 @@ public partial class SettingsWindow : Window
         Languages.Prepend(new LangItem("", LocalizationService.Instance["Settings.FollowSystem"])).ToArray();
 
     private bool _saving;
+    private readonly Func<Interop.Autostart.State?> _readStartup;
+    private readonly Func<bool, bool, bool, Task<StartupResult>> _changeStartup;
+    private int _startupReadVersion;
     private bool _closeApproved;
     private bool _closePromptOpen;
     private FormState? _savedForm;
@@ -44,32 +48,38 @@ public partial class SettingsWindow : Window
     private sealed record FormState(
         string Hotkey, string CaptureHotkey, string SummonMode, string SummonTapKey,
         bool TapDouble, string DataFolder, string Language, string AbbrBlacklist, string AbbrPrefix,
-        bool AbbrEnabled, bool RestoreClipboard, bool AutoSend, bool ClickToSend, bool ClipboardOnly,
+        bool AbbrEnabled, bool RestoreClipboard, string Output, bool ClickToSend,
         string Placement, string Theme, bool Autostart, bool AutostartElevated, bool CheckUpdates);
 
     private FormState CurrentForm() => new(
-        _hotkey.Trim(), _captureHotkey.Trim(), _summonMode, _summonTapKey,
+        _hotkey.Trim(), _captureHotkey.Trim(), Choice(SummonModePanel), _summonTapKey,
         SummonTapDouble.IsChecked == true, DataFolder.Text.Trim(), (LangCombo.SelectedValue as string) ?? "",
         AbbrBlacklist.Text.Trim(), AbbrPrefixBox.Text.Trim(), AbbrEnabled.IsChecked == true,
-        RestoreClipboard.IsChecked == true, AutoSend.IsChecked == true, ClickToSend.IsChecked == true,
-        _clipboardOnly, _placement, _theme, Autostart.IsChecked == true,
+        RestoreClipboard.IsChecked == true, Choice(OutputPanel), ClickToSend.IsChecked == true,
+        Choice(PlacementPanel), Choice(ThemePanel), Autostart.IsChecked == true,
         AutostartElevated.IsChecked == true, CheckUpdates.IsChecked == true);
 
     private static string L(string key) => LocalizationService.Instance[key];
 
     private string _hotkey = "";
     private string _captureHotkey = "";
-    private string _summonMode = "hotkey";
     private string _summonTapKey = "";
     private bool _capturingTap;
-    private string _language = "";
     private Border? _capBox;   // which hotkey box is currently capturing (null = none)
-    private bool _clipboardOnly;
-    private string _placement = "window";
-    private string _theme = ThemeService.Dark;
+    private static string Choice(Panel panel) =>
+        (string)panel.Children.OfType<RadioButton>().Single(rb => rb.IsChecked == true).Tag;
 
-    public SettingsWindow()
+    private static void SelectChoice(Panel panel, string value) =>
+        panel.Children.OfType<RadioButton>().Single(rb => Equals(rb.Tag, value)).IsChecked = true;
+
+    public SettingsWindow() : this(App.InSmoke ? () => null : Interop.Autostart.TryReadState,
+        Interop.Autostart.ApplyAsync) { }
+
+    internal SettingsWindow(Func<Interop.Autostart.State?> readStartup,
+        Func<bool, bool, bool, Task<StartupResult>> changeStartup)
     {
+        _readStartup = readStartup;
+        _changeStartup = changeStartup;
         InitializeComponent();
         // A screen reader's Invoke action starts the same capture as clicking the box.
         HotkeyBox.InvokeRequested += (_, _) => BeginCapture(HotkeyBox);
@@ -80,47 +90,39 @@ public partial class SettingsWindow : Window
         WindowTheming.PlaceOnActiveMonitor(this);   // shared with Manager: on the user's monitor, capped, on-screen
 
         var s = AppState.Current.Settings;
+        ResetHotkey.ToolTip = Core.Settings.AppSettings.DefaultHotkey;
         _hotkey = s.Hotkey;
         HotkeyText.Text = HotkeyDisplay(_hotkey);
         _captureHotkey = s.CaptureHotkey;
-        CaptureText.Text = HotkeyDisplay(_captureHotkey);
+        ShowCaptureHotkey();
         _summonTapKey = s.SummonTapKey;
-        SummonTapText.Text = TapDisplay(_summonTapKey);
+        SummonTapText.Text = Core.Interop.ModifierTapKeys.VkOf(_summonTapKey) == null ? L("Settings.SetHotkey") : TapDisplay(_summonTapKey);
         SummonTapDouble.IsChecked = s.SummonTapDouble;
-        _summonMode = s.SummonMode == "tap" ? "tap" : "hotkey";
-        foreach (var rb in SummonModePanel.Children.OfType<RadioButton>())
-            if ((string?)rb.Tag == _summonMode) rb.IsChecked = true;   // fires OnSummonModeChecked → visibility
+        SelectChoice(SummonModePanel, s.SummonMode == "tap" ? "tap" : "hotkey");
         DataFolder.Text = s.DataFolder;
-        DataFolderPlaceholder.Text = AppState.Current.ResolveDataFolder();
-        _language = KnownLanguages.Contains(s.Language) ? s.Language : "";
+        DataFolderPlaceholder.Text = Core.AppPaths.DefaultDataFolder;
+        DataFolder.TextChanged += (_, _) => UpdateActivePath();
         LangCombo.ItemsSource = LanguageChoices();
-        LangCombo.SelectedValue = _language;   // "" selects "follow system"
+        LangCombo.SelectedValue = KnownLanguages.Contains(s.Language) ? s.Language : "";   // "" selects "follow system"
         AbbrBlacklist.Text = s.AbbrBlacklist;
+        void PreviewPrefix() => PrefixExample.Text = AbbrPrefixBox.Text.Trim() + "qm";
         AbbrPrefixBox.Text = s.AbbrPrefix;
+        PreviewPrefix();
+        AbbrPrefixBox.TextChanged += (_, _) => PreviewPrefix();
         AbbrEnabled.IsChecked = s.AbbrEnabled;
         RestoreClipboard.IsChecked = s.RestoreClipboard;
-        AutoSend.IsChecked = s.AutoSend;
         ClickToSend.IsChecked = s.ClickToSend;
-        var (autostart, elevated) = QuickText.App.Interop.Autostart.CurrentState();
-        Autostart.IsChecked = autostart;
-        AutostartElevated.IsChecked = elevated;   // enabled state and hint follow the parent by binding
+        ShowStartupState(null);
         CheckUpdates.IsChecked = s.CheckUpdates;
-        PortableMode.IsChecked = Core.AppPaths.IsPortable;   // Click-wired, so this set won't fire the handler
+        // The marker controls the next launch. Data paths stay pinned for this session.
+        PortableMode.IsChecked = Core.AppPaths.IsPortableAt(Core.AppPaths.ExeDir);
         VersionText.Text = LocalizationService.Instance["App.Name"] + " v" +
             (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0");
         Title = $"{LocalizationService.Instance["App.Name"]} - {LocalizationService.Instance["Tray.Settings"]}";
 
-        _clipboardOnly = s.CopyToClipboardOnly;
-        foreach (var rb in OutputPanel.Children.OfType<RadioButton>())
-            if ((string?)rb.Tag == (_clipboardOnly ? "clip" : "paste")) rb.IsChecked = true;
-
-        _placement = s.PanelPlacement is "caret" or "fixed" ? s.PanelPlacement : "window";
-        foreach (var rb in PlacementPanel.Children.OfType<RadioButton>())
-            if ((string?)rb.Tag == _placement) rb.IsChecked = true;
-
-        _theme = s.Theme is ThemeService.Light or ThemeService.FollowSystem ? s.Theme : ThemeService.Dark;
-        foreach (var rb in ThemePanel.Children.OfType<RadioButton>())
-            if ((string?)rb.Tag == _theme) rb.IsChecked = true;
+        SelectChoice(OutputPanel, s.CopyToClipboardOnly ? "clip" : s.AutoSend ? "paste-enter" : "paste");
+        SelectChoice(PlacementPanel, s.PanelPlacement is "caret" or "fixed" ? s.PanelPlacement : "window");
+        SelectChoice(ThemePanel, s.Theme is ThemeService.Light or ThemeService.FollowSystem ? s.Theme : ThemeService.Dark);
 
         // Suspend the summon triggers while this window is open so pressing the current hotkey
         // (or tap key) reaches the capture boxes instead of firing the panel; the ref-counted
@@ -129,9 +131,15 @@ public partial class SettingsWindow : Window
         // strictly paired via _suspended: we resume iff THIS window actually suspended, so a
         // window constructed-but-never-shown (no OnSourceInitialized) can neither strand the
         // count nor spuriously decrement it.
-        Closed += (_, _) => { if (_suspended) (Application.Current as App)?.ResumeSummonTriggers(); };
+        Closed += (_, _) =>
+        {
+            ++_startupReadVersion;
+            if (_suspended) (Application.Current as App)?.ResumeSummonTriggers();
+        };
         Closing += OnClosing;
         _savedForm = CurrentForm();
+        Loaded += (_, _) => CheckAssignments();
+        if (!App.InSmoke) _ = RefreshStartupStateAsync();
     }
 
     /// <summary>A settings change is not applied until Save (except the live theme preview), so a
@@ -139,6 +147,7 @@ public partial class SettingsWindow : Window
     /// discarding also reverts the preview so the UI matches the persisted theme.</summary>
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (_backupBusy) { e.Cancel = true; return; }
         if (App.InSmoke || _saving || _closeApproved || _savedForm == null) return;
         if (CurrentForm() == _savedForm) return;
 
@@ -184,52 +193,110 @@ public partial class SettingsWindow : Window
     /// <summary>Called by the tray pause toggle so an already-open window can't save a stale value back.</summary>
     public void SyncAbbrEnabled(bool on) => AbbrEnabled.IsChecked = on;
 
-    private void OnOutputChecked(object sender, RoutedEventArgs e)
+    internal async Task RefreshStartupStateAsync()
     {
-        if (sender is RadioButton rb) _clipboardOnly = (string?)rb.Tag == "clip";
+        if (_saving) return;
+        int version = ++_startupReadVersion;
+        bool preserveDraft = HasStartupDraft;
+        ShowStartupState(null, preserveDraft);
+        StartupRefresh.IsEnabled = false;
+        var status = await Task.Run(_readStartup);
+        if (version != _startupReadVersion) return;
+        ShowStartupState(status, preserveDraft);
+        StartupRefresh.IsEnabled = true;
     }
 
-    /// <summary>Turning "start with Windows" off also drops the elevated choice: the sub-row and its
-    /// hint are bound to the parent, so they disappear while a tick left on them would come back to
-    /// life the moment the parent is re-ticked. Wired to Click (user interaction only), so the
-    /// constructor's OS-derived IsChecked doesn't fire it.</summary>
+    private bool HasStartupDraft
+    {
+        get
+        {
+            bool enabled = Autostart.IsChecked == true;
+            bool elevated = enabled && AutostartElevated.IsChecked == true;
+            return _savedForm is { } baseline &&
+                (enabled != baseline.Autostart || elevated != baseline.AutostartElevated);
+        }
+    }
+
+    internal void ShowStartupState(Interop.Autostart.State? status, bool preserveDraft = false)
+    {
+        if (!preserveDraft)
+        {
+            Autostart.IsChecked = status?.Enabled == true;
+            AutostartElevated.IsChecked = status?.Elevated == true;
+        }
+        Autostart.IsEnabled = status is not null;
+        StartupRepair.Visibility = status is { NeedsRepair: true } ? Visibility.Visible : Visibility.Collapsed;
+        StartupRefresh.Visibility = status is null ? Visibility.Visible : Visibility.Collapsed;
+        // Keep the last confirmed baseline while a draft is waiting for a successful readback.
+        if (_savedForm is { } previous && (status is not null || !preserveDraft))
+            _savedForm = previous with { Autostart = status?.Enabled == true, AutostartElevated = status?.Elevated == true };
+        StartupRepair.IsEnabled = CanRepairStartup();
+        SaveButton.IsEnabled = !_backupBusy && (Autostart.IsEnabled || !HasStartupDraft);
+    }
+
+    private async void OnRefreshStartup(object sender, RoutedEventArgs e)
+    {
+        if (StartupRefresh.IsEnabled && StartupRefresh.Visibility == Visibility.Visible)
+            await RefreshStartupStateAsync();
+    }
+
+    // Repair reapplies the existing system mode. Save applies changes to the form.
+    private bool CanRepairStartup() => !_saving && Autostart.IsEnabled &&
+        StartupRepair.Visibility == Visibility.Visible && _savedForm is { Autostart: true } observed &&
+        Autostart.IsChecked == true && (AutostartElevated.IsChecked == true) == observed.AutostartElevated;
+
+    private void OnStartupSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (StartupRepair is not null) StartupRepair.IsEnabled = CanRepairStartup();
+    }
+
+    private async void OnRepairStartup(object sender, RoutedEventArgs e)
+    {
+        if (!CanRepairStartup()) return;
+        _saving = true;
+        StartupRepair.IsEnabled = Autostart.IsEnabled = StartupRefresh.IsEnabled = SaveButton.IsEnabled = false;
+        try
+        {
+            var result = await _changeStartup(true, AutostartElevated.IsChecked == true, true);
+            if (result.Outcome is StartupOutcome.Failed or StartupOutcome.Uncertain)
+            {
+                if (result.Detail is { } detail) QuickText.Core.Log.Error("repair startup", new IOException(detail));
+                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartFailed"));
+            }
+        }
+        finally
+        {
+            _saving = false;
+            StartupRefresh.IsEnabled = SaveButton.IsEnabled = true;
+            StartupRepair.IsEnabled = CanRepairStartup();
+        }
+        await RefreshStartupStateAsync();
+    }
+
+    // Only a user click on the parent clears the nested choice. Reading Windows state fills both.
     private void OnAutostartChecked(object sender, RoutedEventArgs e)
     {
         if (Autostart.IsChecked != true) AutostartElevated.IsChecked = false;
     }
 
-    private void OnPlacementChecked(object sender, RoutedEventArgs e)
-    {
-        if (sender is RadioButton rb) _placement = (string?)rb.Tag ?? "window";
-    }
-
     /// <summary>Applied on click, not on Save: a theme is judged by looking at it, and every window
     /// repaints live. Save persists it; discarding changes restores the saved theme.</summary>
-    private void OnThemeChecked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton rb) return;
-        _theme = (string?)rb.Tag ?? ThemeService.Dark;
-        ThemeService.Apply(_theme);
-    }
+    private void OnThemeChecked(object sender, RoutedEventArgs e) =>
+        ThemeService.Apply(Choice(ThemePanel));
 
     private void OnSummonModeChecked(object sender, RoutedEventArgs e)
     {
-        if (sender is RadioButton rb) { _summonMode = (string?)rb.Tag ?? "hotkey"; ApplySummonModeVisibility(); }
-    }
-
-    // Show only the chosen mode's config so it's unambiguous which one is active.
-    private void ApplySummonModeVisibility()
-    {
-        bool tap = _summonMode == "tap";
+        bool tap = Choice(SummonModePanel) == "tap";
         HotkeyModePanel.Visibility = tap ? Visibility.Collapsed : Visibility.Visible;
         TapModePanel.Visibility = tap ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded) CheckAssignments();
     }
 
     // ---------- hotkey capture (shared by the summon and capture boxes) ----------
-    private (TextBlock Text, Func<string> Get, Action<string> Set) Target(Border box) =>
+    private (TextBlock Text, Action<string> Set) Target(Border box) =>
         box == HotkeyBox
-            ? (HotkeyText, () => _hotkey, v => _hotkey = v)
-            : (CaptureText, () => _captureHotkey, v => _captureHotkey = v);
+            ? (HotkeyText, v => _hotkey = v)
+            : (CaptureText, v => _captureHotkey = v);
 
     private void OnHotkeyBoxClick(object sender, MouseButtonEventArgs e)
     {
@@ -237,17 +304,18 @@ public partial class SettingsWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>--shots only: the "press keys…" capture state, painted exactly like BeginCapture —
-    /// the transient is otherwise invisible to every static check. The tap box is painted because
-    /// this machine runs in tap mode; the hidden hotkey box would render as no change at all.</summary>
-    internal void ShotsCapturing()
+    internal void ShotsTap()
     {
-        var accent = (System.Windows.Media.Brush)FindResource("Brush.Accent");
-        var prompt = LocalizationService.Instance["Settings.HotkeyPrompt"];
-        if (_summonMode == "tap") { SummonTapText.Text = prompt; SummonTapBox.BorderBrush = accent; }
-        else { HotkeyText.Text = prompt; HotkeyBox.BorderBrush = accent; }
-        CaptureText.Text = prompt;
-        CaptureBox.BorderBrush = accent;
+        _summonTapKey = "RCtrl";
+        SummonTapText.Text = TapDisplay(_summonTapKey);
+        SelectChoice(SummonModePanel, "tap");
+    }
+
+    internal void ShotsCapturing(bool conflict = false)
+    {
+        ShotsComboMode();
+        BeginCapture(CaptureBox);
+        if (conflict) RecordShortcut(CaptureBox, _hotkey);
     }
 
     /// <summary>--shots only: keyboard focus lands where Tab would leave it, so the focus visual
@@ -266,9 +334,7 @@ public partial class SettingsWindow : Window
         Keyboard.Focus(DataFolder);
     }
 
-    /// <summary>--shots only: switch 呼出方式 to combo mode. The machine defaults to tap, so
-    /// without this the combo panel — and its hint promising Ctrl/Alt/Shift/Win — is rendered by
-    /// no fixture at all (a mode-selected conditional panel is invisible to the whole shot matrix).</summary>
+    /// <summary>Keep the shortcut fixtures independent of the configured summon mode.</summary>
     internal void ShotsComboMode() =>
         ((System.Windows.Controls.RadioButton)SummonModePanel.Children[0]).IsChecked = true;
 
@@ -279,6 +345,7 @@ public partial class SettingsWindow : Window
     {
         GeneralTab.IsSelected = true;
         UpdateLayout();
+        Autostart.IsEnabled = true;
         Autostart.IsChecked = true;      // reveals the sub-row and its hint, and enables both
         AutostartElevated.IsChecked = true;
         // The group is the last thing in the body, so in the longer languages it falls below the
@@ -291,6 +358,11 @@ public partial class SettingsWindow : Window
     internal void ShotsSection(int index)
     {
         SettingsTabs.SelectedIndex = index;
+        if (DataTab.IsSelected)
+        {
+            ShowBackups([new LocalBackup(@"C:\QuickText\backups\qt-20261225-093000.zip", new DateTime(2026, 12, 25, 9, 30, 0), 387072)]);
+            DataFolderPlaceholder.Text = @"C:\QuickText\Library";
+        }
         UpdateLayout();
     }
 
@@ -300,8 +372,27 @@ public partial class SettingsWindow : Window
         e.Handled = true;
     }
 
+    private void ShowCaptureHotkey()
+    {
+        bool empty = string.IsNullOrWhiteSpace(_captureHotkey);
+        CaptureText.Text = empty ? L("Settings.SetHotkey") : _captureHotkey;
+        CaptureText.SetResourceReference(ForegroundProperty, empty ? "Brush.AbbrText" : "Brush.TextPrimary");
+        ClearCaptureButton.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnClearCapture(object sender, RoutedEventArgs e)
+    {
+        EndCapture();
+        _captureHotkey = "";
+        ShowCaptureHotkey();
+        CheckAssignments();
+        CaptureBox.Focus();
+    }
+
     private void BeginCapture(Border box)
     {
+        EndCapture();
+        ShortcutNotice.Visibility = Visibility.Collapsed;
         _capBox = box;
         Keyboard.Focus(box);
         Target(box).Text.Text = LocalizationService.Instance["Settings.HotkeyPrompt"];
@@ -311,9 +402,9 @@ public partial class SettingsWindow : Window
     private void EndCapture()
     {
         if (_capBox is not { } box) return;
-        var t = Target(box);
-        t.Text.Text = HotkeyDisplay(t.Get());
-        box.BorderBrush = (Brush)FindResource("Brush.InputBorder");
+        if (box == CaptureBox) ShowCaptureHotkey();
+        else HotkeyText.Text = HotkeyDisplay(_hotkey);
+        box.SetResourceReference(Border.BorderBrushProperty, "Brush.InputBorder");
         _capBox = null;
     }
 
@@ -333,42 +424,26 @@ public partial class SettingsWindow : Window
         }
         if (!ReferenceEquals(sender, _capBox)) return;
         e.Handled = true;
-        var t = Target(_capBox);
+        var box = _capBox;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key == Key.Escape) { EndCapture(); return; }
+        if (key == Key.Escape) { EndCapture(); CheckAssignments(); return; }
         if (key is Key.Delete or Key.Back)
         {
             // The capture hotkey is optional — clearing it disables the feature. The SUMMON box is
             // the only keyboard entry in hotkey mode, so clearing it would silently lock the user
             // out; Delete there falls back to the default instead of empty.
-            t.Set(ReferenceEquals(_capBox, HotkeyBox) ? Core.Settings.AppSettings.DefaultHotkey : "");
-            EndCapture();
+            RecordShortcut(box, box == HotkeyBox ? Core.Settings.AppSettings.DefaultHotkey : "");
             return;
         }
-        if (IsModifier(key)) return;                 // still holding modifiers — wait for the real key
-
-        // Keyboard.Modifiers never reports the Windows key in WPF, so poll it directly — otherwise
-        // the combos the hint promises ("… Ctrl / Alt / Shift / Win") silently lose their Win half.
-        bool winDown = (NativeMethods.GetKeyState(0x5B) & 0x8000) != 0    // VK_LWIN
-                    || (NativeMethods.GetKeyState(0x5C) & 0x8000) != 0;   // VK_RWIN
-        var combo = BuildCombo(key, KeyToken(key), Keyboard.Modifiers, winDown);
+        if (IsModifier(key)) { ShowModifiers(box); return; }
+        var combo = BuildCombo(key, KeyToken(key), Keyboard.Modifiers, WinDown);
         if (combo == null)
         {
-            // not a usable combo yet; keep prompting (the hint states the rule)
-            t.Text.Text = LocalizationService.Instance["Settings.HotkeyPrompt"];
+            WarnShortcut(box, KeyToken(key) == null ? string.Format(L("Msg.HotkeyInvalid"), key) : L("Settings.HotkeyHint"));
             return;
         }
-        // The two slots can't hold the same combo — RegisterHotKey fails the second and blames
-        // "another program". Reject the collision here so the user isn't sent hunting a culprit app.
-        var other = ReferenceEquals(_capBox, HotkeyBox) ? _captureHotkey : _hotkey;
-        if (combo == other)
-        {
-            t.Text.Text = LocalizationService.Instance["Settings.HotkeyPrompt"];
-            return;
-        }
-        t.Set(combo);
-        EndCapture();
+        RecordShortcut(box, combo);
     }
 
     /// <summary>Maps the WPF key event onto the Core combo builder (which is what the unit test
@@ -391,6 +466,7 @@ public partial class SettingsWindow : Window
 
     private void StartTapCapture()
     {
+        ShortcutNotice.Visibility = Visibility.Collapsed;
         _capturingTap = true;
         Keyboard.Focus(SummonTapBox);
         SummonTapText.Text = LocalizationService.Instance["Settings.HotkeyPrompt"];
@@ -407,15 +483,23 @@ public partial class SettingsWindow : Window
         }
         e.Handled = true;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key == Key.Escape) { EndTapCapture(); return; }
-        if (key is Key.Delete or Key.Back) { _summonTapKey = ""; EndTapCapture(); return; }   // clear = off
+        if (key == Key.Escape) { EndTapCapture(); CheckAssignments(); return; }
+        if (key is Key.Delete or Key.Back)
+        {
+            _summonTapKey = "";
+            EndTapCapture();
+            SelectChoice(SummonModePanel, "hotkey");
+            HotkeyBox.Focus();
+            return;
+        }
         if (ModifierName(key) is not { } name)
         {
-            SummonTapText.Text = LocalizationService.Instance["Settings.HotkeyPrompt"];   // wants a modifier
+            WarnShortcut(SummonTapBox, L("Settings.SummonTapHint"));
             return;
         }
         _summonTapKey = name;
         EndTapCapture();
+        CheckAssignments();
     }
 
     private void OnSummonTapLostFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -426,8 +510,8 @@ public partial class SettingsWindow : Window
     private void EndTapCapture()
     {
         _capturingTap = false;
-        SummonTapText.Text = TapDisplay(_summonTapKey);
-        SummonTapBox.BorderBrush = (Brush)FindResource("Brush.InputBorder");
+        SummonTapText.Text = Core.Interop.ModifierTapKeys.VkOf(_summonTapKey) == null ? L("Settings.SetHotkey") : TapDisplay(_summonTapKey);
+        SummonTapBox.SetResourceReference(Border.BorderBrushProperty, "Brush.InputBorder");
     }
 
     // Only left/right Ctrl/Shift — no OS side effect when tapped alone (Alt activates the menu
@@ -439,7 +523,7 @@ public partial class SettingsWindow : Window
         _ => null,
     };
 
-    private static string TapDisplay(string name) => name switch
+    internal static string TapDisplay(string name) => name switch
     {
         "LCtrl" => "L-Ctrl", "RCtrl" => "R-Ctrl",
         "LShift" => "L-Shift", "RShift" => "R-Shift",
@@ -469,7 +553,7 @@ public partial class SettingsWindow : Window
     private void OnBrowse(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog();
-        if (dlg.ShowDialog() == true) DataFolder.Text = dlg.FolderName;
+        if (dlg.ShowDialog(this) == true) DataFolder.Text = dlg.FolderName;
     }
 
     // Toggle portable mode immediately (create/remove the marker beside the exe) rather than on
@@ -481,7 +565,7 @@ public partial class SettingsWindow : Window
         bool enable = PortableMode.IsChecked == true;
         if (!Core.AppPaths.SetPortable(enable))
         {
-            PortableMode.IsChecked = !enable;   // exe folder not writable — undo the visual toggle
+            PortableMode.IsChecked = Core.AppPaths.IsPortableAt(Core.AppPaths.ExeDir);
             AppDialog.Alert(this, loc["App.Name"], loc["Settings.PortableFailed"]);
             return;
         }
@@ -506,105 +590,10 @@ public partial class SettingsWindow : Window
         catch { }
     }
 
-    private void OnOpenFolder(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            // Prefer the folder typed in the box (if it exists), else the active one.
-            var typed = DataFolder.Text.Trim();
-            var folder = typed.Length > 0 && System.IO.Directory.Exists(typed)
-                ? typed
-                : AppState.Current.ResolveDataFolder();
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"")
-            { UseShellExecute = true });
-        }
-        catch { }
-    }
-
-    private void OnOpenBackups(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            System.IO.Directory.CreateDirectory(AppState.BackupDir);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{AppState.BackupDir}\"")
-            { UseShellExecute = true });
-        }
-        catch { }
-    }
-
-    private void OnExportBackup(object sender, RoutedEventArgs e)
-    {
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = "Zip (*.zip)|*.zip",
-            FileName = $"QuickText-backup-{DateTime.Now:yyyyMMdd-HHmm}.zip",
-        };
-        if (dlg.ShowDialog() != true) return;
-        try
-        {
-            var folder = AppState.Current.ResolveDataFolder();
-            Core.Persistence.LibraryBackup.Export(folder, dlg.FileName);
-            AppDialog.Alert(this, LocalizationService.Instance["App.Name"], LocalizationService.Instance["Msg.Exported"]);
-        }
-        catch (Exception ex)
-        {
-            AppDialog.Alert(this, LocalizationService.Instance["App.Name"], ex.Message);
-        }
-    }
-
-    private bool _importing;
-
-    private async void OnImportBackup(object sender, RoutedEventArgs e)
-    {
-        if (_importing) return;
-        _importing = true;
-        var loc = LocalizationService.Instance;
-        // Extract to a temp dir first so a bad zip never touches the live library.
-        var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
-            "QuickText-import-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Zip (*.zip)|*.zip" };
-            if (dlg.ShowDialog() != true) return;
-            await Task.Run(() => System.IO.Compression.ZipFile.ExtractToDirectory(dlg.FileName, tmp));
-
-            try { await Task.Run(() => new Core.Persistence.Store(tmp).ValidateBackup()); }
-            catch
-            {
-                AppDialog.Alert(this, loc["App.Name"], loc["Msg.ImportInvalid"]);
-                return;
-            }
-
-            if (!AppDialog.Confirm(this, loc["App.Name"], loc["Msg.ImportConfirm"],
-                    loc["Settings.ImportBackup"])) return;
-
-            // An open Manager holds a whole-category model; importing behind its back would let its
-            // next save overwrite the imported files. Close it first (its own prompt may cancel).
-            var manager = Application.Current.Windows.OfType<ManagerWindow>().FirstOrDefault();
-            if (manager != null)
-            {
-                manager.Close();
-                if (manager.IsVisible) return;   // user kept it open (unsaved-changes prompt)
-            }
-
-            await AppState.Current.ImportLibraryAsync(tmp);
-            AppDialog.Alert(this, loc["App.Name"], loc["Msg.Imported"]);
-        }
-        catch (Exception ex)
-        {
-            AppState.Current.MarkSelfWrite(0);   // let a failed import's restore be seen by the watcher
-            AppDialog.Alert(this, loc["App.Name"], ex.Message);
-        }
-        finally
-        {
-            _importing = false;
-            try { System.IO.Directory.Delete(tmp, recursive: true); } catch { }
-        }
-    }
-
     private async void OnSave(object sender, RoutedEventArgs e)
     {
-        if (_saving || _importing) return;
+        if (_saving || _backupBusy || (HasStartupDraft && !Autostart.IsEnabled)) return;
+        if (!ValidateShortcutChanges()) return;
         _saving = true;
         SaveButton.IsEnabled = false;
         try
@@ -615,50 +604,52 @@ public partial class SettingsWindow : Window
             // (empty, an old-build name, a hand-edited value), save as "hotkey" so the mode shown next
             // time matches the trigger that actually fires. Same predicate the runtime arming uses, so
             // display and trigger can't disagree.
-            s.SummonMode = Core.Interop.ModifierTapKeys.IsValidTap(_summonMode, _summonTapKey) ? "tap" : "hotkey";
-            s.Hotkey = _hotkey.Trim();
-            s.CaptureHotkey = _captureHotkey.Trim();
-            s.SummonTapKey = _summonTapKey;
-            s.SummonTapDouble = SummonTapDouble.IsChecked == true;
-            s.DataFolder = DataFolder.Text.Trim();
-            s.Language = (LangCombo.SelectedValue as string) ?? "";
-            s.AbbrBlacklist = AbbrBlacklist.Text.Trim();
-            s.AbbrPrefix = AbbrPrefixBox.Text.Trim();
-            s.AbbrEnabled = AbbrEnabled.IsChecked == true;
-            s.RestoreClipboard = RestoreClipboard.IsChecked == true;
-            s.AutoSend = AutoSend.IsChecked == true;
-            s.ClickToSend = ClickToSend.IsChecked == true;
-            s.CopyToClipboardOnly = _clipboardOnly;
-            s.PanelPlacement = _placement;
-            s.Theme = _theme;
-            s.Autostart = Autostart.IsChecked == true;
-            s.AutostartElevated = s.Autostart && AutostartElevated.IsChecked == true;
-            s.CheckUpdates = CheckUpdates.IsChecked == true;
-            if (s.AutostartElevated && !ElevationPolicy.CanRegister(Environment.ProcessPath ?? ""))
+            var form = CurrentForm();
+            s.SummonMode = Core.Interop.ModifierTapKeys.IsValidTap(form.SummonMode, form.SummonTapKey) ? "tap" : "hotkey";
+            s.Hotkey = form.Hotkey;
+            s.CaptureHotkey = form.CaptureHotkey;
+            s.SummonTapKey = form.SummonTapKey;
+            s.SummonTapDouble = form.TapDouble;
+            s.DataFolder = form.DataFolder;
+            s.Language = form.Language;
+            s.AbbrBlacklist = form.AbbrBlacklist;
+            s.AbbrPrefix = form.AbbrPrefix;
+            s.AbbrEnabled = form.AbbrEnabled;
+            s.RestoreClipboard = form.RestoreClipboard;
+            // Older configs can have both flags set. Copy wins, and saving unrelated
+            // settings must not rewrite that dormant preference.
+            if (form.Output != "clip" || !s.CopyToClipboardOnly)
+                s.AutoSend = form.Output == "paste-enter";
+            s.ClickToSend = form.ClickToSend;
+            s.CopyToClipboardOnly = form.Output == "clip";
+            s.PanelPlacement = form.Placement;
+            s.Theme = form.Theme;
+            s.Autostart = form.Autostart;
+            s.AutostartElevated = s.Autostart && form.AutostartElevated;
+            s.CheckUpdates = form.CheckUpdates;
+            if (HasStartupDraft)
             {
-                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartElevatedHint"));
-                _saving = false;
-                SaveButton.IsEnabled = true;
-                return;
+                ++_startupReadVersion;
+                var result = !s.AutostartElevated || ElevatedStartup.IsAdministratorAccount()
+                    ? await _changeStartup(s.Autostart, s.AutostartElevated, false)
+                    : new StartupResult(StartupOutcome.Failed, Failure: StartupFailure.AccountMismatch);
+                if (result.Outcome is not (StartupOutcome.Applied or StartupOutcome.Unchanged))
+                {
+                    if (result.Outcome != StartupOutcome.Cancelled)
+                    {
+                        if (result.Detail is { } detail) QuickText.Core.Log.Error("startup settings", new IOException(detail));
+                        AppDialog.Alert(this, L("App.Name"), L(result.Failure == StartupFailure.AccountMismatch
+                            ? "Settings.AutostartElevatedHint" : "Settings.AutostartFailed"));
+                    }
+                    var observed = await Task.Run(_readStartup);
+                    s.Autostart = observed?.Enabled ?? AppState.Current.Settings.Autostart;
+                    s.AutostartElevated = observed?.Elevated ?? AppState.Current.Settings.AutostartElevated;
+                }
             }
-
-            // Apply autostart BEFORE persisting: enabling the elevated mode may show a UAC prompt.
-            // A declined prompt is not an error, but nothing changed — so neither settings.json
-            // nor the two checkboxes may claim a mode that isn't live. Re-read the real state from
-            // the OS instead; the next open does the same, so this can't drift.
-            var autostartRes = await QuickText.App.Interop.Autostart.ApplyAsync(s.Autostart, s.AutostartElevated);
-            // A declined UAC prompt is not worth a dialog, and a real failure gets one localized
-            // sentence rather than .NET text in 17 wrong languages (the reason goes to the log).
-            if (autostartRes.Outcome == QuickText.App.Interop.StartupOutcome.Failed)
-                AppDialog.Alert(this, L("App.Name"), L("Settings.AutostartFailed"));
-            if (autostartRes.Outcome != QuickText.App.Interop.StartupOutcome.Applied &&
-                autostartRes.Outcome != QuickText.App.Interop.StartupOutcome.Unchanged)
+            else
             {
-                var (realOn, realElevated) = QuickText.App.Interop.Autostart.CurrentState();
-                Autostart.IsChecked = realOn;
-                AutostartElevated.IsChecked = realElevated;
-                s.Autostart = realOn;
-                s.AutostartElevated = realElevated;
+                s.Autostart = AppState.Current.Settings.Autostart;
+                s.AutostartElevated = AppState.Current.Settings.AutostartElevated;
             }
 
             await AppState.Current.SaveSettingsAsync(s);

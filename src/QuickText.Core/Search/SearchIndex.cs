@@ -31,31 +31,15 @@ public sealed record SearchHit(
 public sealed class SearchIndex
 {
     private readonly IPinyinProvider _pinyin;
-    private readonly List<Entry> _entries = new();
-
-    // The in-flight (or last) background build, and the lock that keeps builds serialized and
-    // readers joined to the newest one. See Build for why indexing runs off the caller's thread.
-    private Task? _building;
+    private volatile IndexBuild _current = new([], Task.FromResult<Partition[]>([]));
     private readonly object _buildLock = new();
 
-    /// <summary>Has the pending build finished? A UI-thread caller must check this BEFORE reading:
-    /// the readers below join the build unconditionally, and the app's UI thread is the one its two
-    /// WH_KEYBOARD_LL hooks are dispatched on — block it past Windows' LowLevelHooksTimeout (300ms)
-    /// and the OS drops those hooks for the rest of the session, killing abbreviation expansion and
-    /// tap-summon silently. Skip the read and wait for <see cref="BuildCompleted"/> instead.
-    /// <para>A bounded wait inside the readers was tried and is the wrong shape: it makes Search
-    /// answer from a half-built index, i.e. return "no matches" for snippets that exist, which is a
-    /// worse failure than being briefly unavailable and one the caller cannot even detect.</para></summary>
-    public bool IsBuilt
-    {
-        get { lock (_buildLock) return _building is null or { IsCompleted: true }; }
-    }
+    /// <summary>The UI thread dispatches the keyboard hooks. While a text search would block,
+    /// defer it until <see cref="BuildCompleted"/>.</summary>
+    public bool IsBuilt => _current.Entries.IsCompleted;
 
-    /// <summary>Raised on a background thread when a build finishes — carrying the exception if it
-    /// failed, null if it succeeded. Both cases need an owner: a failed build leaves an index that
-    /// answers every query with nothing, which the user cannot tell apart from an empty library
-    /// unless something says so; and a reader that hit <see cref="ReaderJoinTimeout"/> needs to know
-    /// when there is finally something to re-query.</summary>
+    /// <summary>Raised on a background thread after the results are readable. A failed build
+    /// publishes an empty result and passes the error to the subscriber.</summary>
     public event Action<Exception?>? BuildCompleted;
 
     public SearchIndex(IPinyinProvider pinyin) => _pinyin = pinyin;
@@ -67,97 +51,107 @@ public sealed class SearchIndex
     /// </summary>
     public Func<string, int>? UsageOf { get; set; }
 
+    private sealed record IndexBuild(string[] CategoryNames, Task<Partition[]> Entries);
+    private sealed record Partition(string Name, Category? Source, Entry[] Rows);
+
     private sealed record Entry(
         Snippet Snippet, string Category,
         string NameLower, string PinyinFull, string Initials, string AbbrLower, string BodyLower,
         PinyinMap Map);
 
     /// <summary>
-    /// Index the given library. The work happens on a BACKGROUND thread and every reader
-    /// (<see cref="Search"/>, <see cref="HasCategory"/>) joins it first, so callers still observe
-    /// a fully built index and need no change.
-    /// <para>Why: the very first pinyin lookup pays for ToolGood.Words' dictionary load, measured
-    /// at 766ms — over half of the app's whole startup — while indexing the snippets themselves
-    /// costs 3ms after it. That cost is fixed, independent of library size, and nothing can be
-    /// searched until the user summons the panel, which is seconds away at the earliest. Running
-    /// it off the startup path overlaps it with the window and tray work instead of adding to it.
-    /// </para>
-    /// <para>Builds are chained rather than run in parallel: a save triggers another Build, and two
-    /// concurrent writers to <c>_entries</c> (or two first-callers into the pinyin library) would
-    /// race. Readers join under the same lock, so they always see the LATEST build.</para>
+    /// Category names are available immediately for panel commands. Build the text index in
+    /// the background so loading the pinyin dictionary cannot stall startup or keyboard input.
     /// </summary>
-    public void Build(IEnumerable<Category> categories)
+    public void Build(IEnumerable<Category> categories) =>
+        QueueBuild(categories.Select(c => new Category { Name = c.Name, Snippets = [.. c.Snippets] }).ToArray(), false);
+
+    /// <summary>Published categories and their snippets are never edited in place.
+    /// Unchanged categories can therefore share their entire search partition.</summary>
+    public void BuildCommitted(IReadOnlyList<Category> categories) => QueueBuild(categories, true);
+
+    private void QueueBuild(IReadOnlyList<Category> categories, bool committed)
     {
-        // Snapshot before handing to another thread: the Manager keeps editing its own list.
-        var snapshot = categories.ToList();
+        var ready = new TaskCompletionSource<Partition[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var build = new IndexBuild(categories.Select(c => c.Name).ToArray(), ready.Task);
         lock (_buildLock)
         {
-            // Chained with ContinueWith, NOT `previous.Wait()` inside the task: waiting parks a whole
-            // thread-pool worker per queued build doing nothing but blocking, and the Manager queues
-            // one on every drag-reorder, batch move, save and close. A burst of those starves the
-            // pool, so the newest build is not even scheduled while a reader is waiting on it.
-            _building = _building == null
-                ? Task.Run(() => BuildGuarded(snapshot))
-                : _building.ContinueWith(_ => BuildGuarded(snapshot), TaskScheduler.Default);
+            var previous = _current.Entries;
+            _current = build;
+            _ = previous.ContinueWith(t =>
+            {
+                // Skip superseded queued work, passing the last completed partitions forward.
+                if (_current != build) { ready.SetResult(t.Result); return; }
+                Exception? error = null;
+                try
+                {
+                    ready.SetResult(BuildEntries(categories, t.Result, committed));
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                    ready.SetResult([]);
+                }
+                if (_current == build) BuildCompleted?.Invoke(error);
+            }, TaskScheduler.Default);
         }
     }
 
-    /// <summary>Run one build without ever faulting the task. A faulted task would rethrow inside
-    /// whatever touched <see cref="Search"/> next — i.e. crash the panel on a keystroke — so the
-    /// failure travels out through <see cref="BuildCompleted"/> instead.
-    /// <para>Reported, not swallowed. While this ran synchronously the exception reached
-    /// App.OnStartup, which came up empty AND warned the user. Dropping it on a thread-pool thread
-    /// would leave someone whose pinyin dictionary failed to load with a Manager listing every
-    /// snippet, working abbreviations, and a search panel that finds none of them — with nothing
-    /// anywhere to explain it.</para></summary>
-    private void BuildGuarded(List<Category> snapshot)
+    private Partition[] BuildEntries(IReadOnlyList<Category> categories, Partition[] previous, bool committed)
     {
-        Exception? error = null;
-        try { BuildCore(snapshot); }
-        catch (Exception ex) { error = ex; _entries.Clear(); }
-        BuildCompleted?.Invoke(error);
-    }
-
-    /// <summary>Block until the pending build has finished, so every reader sees a COMPLETE index —
-    /// a partial answer here is indistinguishable from "that snippet does not exist". Free once the
-    /// build is done: waiting on a completed task returns immediately. A caller that cannot afford
-    /// to block (the UI thread — see <see cref="IsBuilt"/>) must check first rather than ask for a
-    /// shorter wait.</summary>
-    private void EnsureBuilt()
-    {
-        Task? pending;
-        lock (_buildLock) pending = _building;
-        pending?.Wait();
-    }
-
-    private void BuildCore(List<Category> categories)
-    {
-        _entries.Clear();
-        foreach (var cat in categories)
-        foreach (var s in cat.Snippets)
+        var result = new Partition[categories.Count];
+        // Only keep shared romanizations for the duration of a build. A large library
+        // must not evict all the names the next save is about to use.
+        var names = new Dictionary<string, Entry>();
+        for (int i = 0; i < result.Length; i++)
         {
-            // One map lookup serves both the initials the scorer matches on and the character
-            // positions the UI highlights — and on the cached provider it's the same memo entry.
-            var map = _pinyin.GetMap(s.Name);
-            _entries.Add(new Entry(
-                s, cat.Name,
-                s.Name.ToLowerInvariant(),
-                _pinyin.GetFullPinyin(s.Name),
-                map.Initials,
-                s.Abbr.ToLowerInvariant(),
-                s.Body.ToLowerInvariant(),
-                map));
+            var old = committed && i < previous.Length && previous[i].Source != null ? previous[i] : null;
+            var category = categories[i];
+            result[i] = old?.Source == category ? old :
+                new Partition(category.Name, committed ? category : null, BuildRows(category, old?.Rows, names));
         }
+        return result;
+    }
+
+    private Entry[] BuildRows(Category category, Entry[]? previous, Dictionary<string, Entry> names)
+    {
+        var rows = new Entry[category.Snippets.Count];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var s = category.Snippets[i];
+            var old = previous != null && i < previous.Length ? previous[i] : null;
+            if (old != null && old.Snippet == s && old.Category == category.Name)
+            {
+                rows[i] = old;
+                continue;
+            }
+            if (old?.Snippet.Name != s.Name) old = names.GetValueOrDefault(s.Name);
+            if (old != null)
+            {
+                rows[i] = old with
+                {
+                    Snippet = s, Category = category.Name,
+                    AbbrLower = old.Snippet.Abbr == s.Abbr ? old.AbbrLower : s.Abbr.ToLowerInvariant(),
+                    BodyLower = old.Snippet.Body == s.Body ? old.BodyLower : s.Body.ToLowerInvariant()
+                };
+                continue;
+            }
+            var map = _pinyin.GetMap(s.Name);
+            rows[i] = names[s.Name] = new Entry(s, category.Name, s.Name.ToLowerInvariant(), _pinyin.GetFullPinyin(s.Name),
+                map.Initials, s.Abbr.ToLowerInvariant(), s.Body.ToLowerInvariant(), map);
+        }
+        return rows;
     }
 
     /// <summary>
     /// Search; <paramref name="category"/> (from an <c>@分类</c> query prefix) narrows the scan
     /// to categories whose name starts with it (falls back to contains), case-insensitive.
     /// </summary>
-    public IReadOnlyList<SearchHit> Search(string query, int limit = 200, string? category = null)
+    public IReadOnlyList<SearchHit> Search(string query, int limit = 200, string? category = null, bool exactCategory = false)
     {
-        EnsureBuilt();
-        var entries = FilterByCategory(category);
+        var partitions = FilterByCategory(category, exactCategory);
+        var entries = partitions.SelectMany(p => p.Rows);
+        if (limit <= 0) return [];
 
         if (string.IsNullOrWhiteSpace(query))
             return entries
@@ -167,39 +161,52 @@ public sealed class SearchIndex
                 .ToList();
 
         var q = query.Trim().ToLowerInvariant();
-        var hits = new List<SearchHit>();
-        foreach (var e in entries)
-        {
-            var m = Match(e, q);
-            if (m.Score > 0)
-                hits.Add(new SearchHit(e.Snippet, e.Category, m.Score, m.Kind, m.Start, m.Length));
-        }
         var usage = UsageOf;
-        return hits
-            .OrderByDescending(h => h.Score)
-            .ThenByDescending(h => usage?.Invoke(h.Snippet.Id) ?? 0)
-            .ThenByDescending(h => h.Snippet.UpdatedAt)
-            .Take(limit)
-            .ToList();
+        // Keep only visible hits. Earlier entries win complete ties, as in the stable sort.
+        var best = new PriorityQueue<(Entry Row, MatchKind Kind, int Start, int Length),
+            (int Score, int Uses, long Updated, int Order)>();
+        int order = 0;
+        // Only score in parallel. Ordered results keep ties stable and usage reads on the caller.
+        var matches = Environment.ProcessorCount > 1 && partitions.Sum(p => p.Rows.Length) >= 4096
+            ? entries.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Min(4, Environment.ProcessorCount))
+                .Select(e => (e, Rank: Match(e, q))).Where(hit => hit.Rank.Score > 0).AsSequential()
+            : entries.Select(e => (e, Rank: Match(e, q))).Where(hit => hit.Rank.Score > 0);
+        foreach (var (e, m) in matches)
+        {
+            var priority = (m.Score, usage?.Invoke(e.Snippet.Id) ?? 0, e.Snippet.UpdatedAt.UtcTicks, order--);
+            var item = (e, m.Kind, m.Start, m.Length);
+            if (best.Count < limit) best.Enqueue(item, priority);
+            else best.EnqueueDequeue(item, priority);
+        }
+        var hits = new SearchHit[best.Count];
+        while (best.TryDequeue(out var hit, out var rank))
+            hits[best.Count] = new SearchHit(hit.Row.Snippet, hit.Row.Category, rank.Score, hit.Kind, hit.Start, hit.Length);
+        return hits;
     }
 
     /// <summary>Would an "@category" filter match anything? Callers fall back to a literal search when not.</summary>
-    public bool HasCategory(string category)
-    {
-        EnsureBuilt();
-        return FilterByCategory(category).Count > 0;
-    }
+    public bool HasCategory(string category) =>
+        !string.IsNullOrWhiteSpace(category) &&
+        _current.CategoryNames.Any(name => name.Contains(category, StringComparison.OrdinalIgnoreCase));
 
-    private IReadOnlyList<Entry> FilterByCategory(string? category)
+    private Partition[] FilterByCategory(string? category, bool exactCategory)
     {
-        if (string.IsNullOrWhiteSpace(category)) return _entries;
-        var byPrefix = _entries
-            .Where(e => e.Category.StartsWith(category, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (byPrefix.Count > 0) return byPrefix;
-        return _entries
-            .Where(e => e.Category.Contains(category, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        IndexBuild index;
+        Partition[] partitions;
+        do
+        {
+            index = _current;
+            partitions = index.Entries.GetAwaiter().GetResult();
+        } while (index != _current);
+        if (string.IsNullOrWhiteSpace(category)) return partitions;
+
+        // A picker selection targets one whole category, even when other names share its prefix.
+        if (exactCategory) return Array.FindAll(partitions, p => p.Name == category);
+
+        // Empty categories still win prefix matches. Preserve library order for tied hits.
+        var prefix = Array.FindAll(partitions, p => p.Name.StartsWith(category, StringComparison.OrdinalIgnoreCase));
+        return prefix.Length > 0 ? prefix
+            : Array.FindAll(partitions, p => p.Name.Contains(category, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Score a query against one entry AND report why it matched. The tier order is

@@ -1,0 +1,27 @@
+<Window x:Class="QuickText.App.Ui.ImageViewer"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:QuickText.App" Width="820" Height="600" MinHeight="240" MinWidth="360"
+        Background="{DynamicResource Brush.WinBg}" FontFamily="{StaticResource Font.Ui}" ShowInTaskbar="False"
+        Title="{Binding [Image.View], Source={x:Static app:LocProxy.Instance}}">
+    <DockPanel Margin="16">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" IsCancel="True" VerticalAlignment="Center"
+                    Content="{Binding [Trash.Close], Source={x:Static app:LocProxy.Instance}}"/>
+            <WrapPanel>
+                <Button x:Name="Fit" Style="{StaticResource DarkButton}" Click="OnFit" Margin="0,4,8,0"
+                        Content="{Binding [Image.Fit], Source={x:Static app:LocProxy.Instance}}"/>
+                <Button x:Name="Actual" Style="{StaticResource DarkButton}" Click="OnActual" Content="100%" Margin="0,4,14,0"/>
+                <TextBlock x:Name="Dimensions" VerticalAlignment="Center" Margin="0,4,0,0" FlowDirection="LeftToRight"
+                           Foreground="{DynamicResource Brush.TextMuted}" FontSize="13"/>
+            </WrapPanel>
+        </DockPanel>
+        <Border Style="{StaticResource SetCard}" FlowDirection="LeftToRight">
+            <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                       AutomationProperties.Name="{Binding [Manager.ImageSection], Source={x:Static app:LocProxy.Instance}}"/>
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

@@ -14,7 +14,7 @@ public sealed class AppState
     public SettingsStore SettingsStore { get; } = new(Core.Settings.SettingsStore.DefaultPath);
     public AppSettings Settings { get; set; } = new();
     public Store Store { get; private set; } = null!;
-    public SearchIndex Search { get; } = new(new CachedPinyinProvider(new ToolGoodPinyinProvider()));
+    public SearchIndex Search { get; } = new(new ToolGoodPinyinProvider());
     public AbbrMatcher Abbr { get; } = new();
 
     /// <summary>Increments every time the library model is replaced (disk reload or an in-memory
@@ -167,7 +167,65 @@ public sealed class AppState
     }
 
     /// <summary>A deep copy the Manager can mutate without touching AppState's snapshot.</summary>
-    public IReadOnlyList<Category> SnapshotCategories() => DeepCopy(Categories);
+    public List<Category> SnapshotCategories() => Categories.Select(CopyCategory).ToList();
+
+    private static Category CopyCategory(Category c) => new()
+    {
+        Name = c.Name, Color = c.Color, Snippets = c.Snippets.ConvertAll(s => s.Copy())
+    };
+
+    internal void SaveCategory(Category draft)
+    {
+        MarkSelfWrite();
+        Store.SaveCategory(draft);
+        PublishCategory(draft);
+    }
+
+    // Only the category that reached disk may leave the editor. Other drafts can still fail.
+    private void PublishCategory(Category draft)
+    {
+        var next = Categories.ToList();
+        int at = next.FindIndex(c => c.Name == draft.Name);
+        if (at < 0) next.Add(CopyCategory(draft));
+        else
+        {
+            var old = next[at].Snippets;
+            var saved = new Category { Name = draft.Name, Color = draft.Color, Snippets = new(draft.Snippets.Count) };
+            bool sameKeys = old.Count == draft.Snippets.Count;
+            for (int i = 0; i < draft.Snippets.Count; i++)
+            {
+                var row = draft.Snippets[i];
+                sameKeys = sameKeys && row.Id == old[i].Id && row.Abbr == old[i].Abbr;
+                saved.Snippets.Add(i < old.Count && row.SameContent(old[i]) ? old[i] : row.Copy());
+            }
+            next[at] = saved;
+            // Moves may temporarily duplicate an id. Only replace the exact winning target.
+            if (sameKeys && Abbr.Prefix == Settings.AbbrPrefix)
+            {
+                foreach (var (before, after) in old.Zip(saved.Snippets))
+                {
+                    if (before == after) continue;
+                    if (_byId[before.Id].Snippet == before) _byId[before.Id] = (after, saved.Name);
+                    Abbr.ReplaceTarget(before, after);
+                }
+                Abbr.Reset();
+                Publish(next);
+                return;
+            }
+        }
+        RebuildIndexes(next);
+    }
+
+    internal void ReorderCategories(List<string> names)
+    {
+        MarkSelfWrite();
+        Store.ReorderCategories(names);
+        RebuildIndexes(Categories.OrderBy(c =>
+        {
+            int position = names.IndexOf(c.Name);
+            return position < 0 ? int.MaxValue : position;
+        }).ToList());
+    }
 
     private readonly SemaphoreSlim _captureGate = new(1, 1);
 
@@ -184,17 +242,14 @@ public sealed class AppState
             IsLibraryBusy = true;
             ownsWrite = true;
             MarkSelfWrite();
-            var cats = SnapshotCategories().ToList();
-
-            var cat = cats.Count > 0
-                ? cats[0]
+            var cat = Categories.Count > 0
+                ? new Category { Name = Categories[0].Name, Color = Categories[0].Color, Snippets = [.. Categories[0].Snippets] }
                 : new Category { Name = Core.Localization.LocalizationService.Instance["Manager.Categories"] };
-            if (cats.Count == 0) cats.Add(cat);
             var sn = new Snippet { Name = name, Body = body };
             cat.Snippets.Add(sn);
             await Task.Run(() => store.SaveCategory(cat));
 
-            ApplyCategories(cats);
+            PublishCategory(cat);
             if (notify)
             {
                 try { DataReloaded?.Invoke(); }
@@ -405,35 +460,10 @@ public sealed class AppState
         catch (Exception ex) { Core.Log.Error("DataReloaded subscriber", ex); }
     }
 
-    /// <summary>
-    /// Rebuild search / abbreviation / lookup indexes from a category list already held in
-    /// memory — no disk read. The Manager calls this after saving so a save costs one write,
-    /// not write + a full-library read-back (the old ReloadData did the latter and stalled the
-    /// UI badly on sync drives). Store and Usage are left untouched (unchanged by an edit).
-    /// The categories are DEEP-COPIED: the Manager keeps mutating its own Snippet instances as
-    /// the user edits, and sharing them would leak unsaved edits into the panel / search index.
-    /// </summary>
-    public void ApplyCategories(IReadOnlyList<Category> cats) => RebuildIndexes(DeepCopy(cats));
-
-    private static List<Category> DeepCopy(IReadOnlyList<Category> cats) =>
-        cats.Select(c => new Category
-        {
-            Name = c.Name,
-            Color = c.Color,
-            Snippets = c.Snippets.Select(s => new Snippet
-            {
-                Id = s.Id, Name = s.Name, Abbr = s.Abbr, Body = s.Body,
-                UseVariables = s.UseVariables, OutputMode = s.OutputMode,
-                ImagePath = s.ImagePath, UpdatedAt = s.UpdatedAt, CodeFormat = s.CodeFormat
-            }).ToList()
-        }).ToList();
+    public void ApplyCategories(IReadOnlyList<Category> cats) => RebuildIndexes(cats.Select(CopyCategory).ToList());
 
     private void RebuildIndexes(IReadOnlyList<Category> cats)
     {
-        // Snapshot the membership so later in-memory edits in the Manager don't leak into the
-        // search index before they're saved (each apply gets its own list, as reloads did).
-        Categories = cats.ToList();
-        DataVersion++;
         _byId.Clear();
         foreach (var c in cats)
             foreach (var s in c.Snippets)
@@ -441,7 +471,6 @@ public sealed class AppState
         // Rank equal-quality matches by how often the user actually sends them.
         // The lambda reads the Usage property so it always sees the current store.
         Search.UsageOf = id => Usage.CountOf(id);
-        Search.Build(cats);
         // Image snippets expand too: the hook deletes the typed abbr and pastes the image.
         Abbr.Rebuild(cats.SelectMany(c => c.Snippets), Settings.AbbrPrefix);
         // Collisions are silent last-wins in the matcher (case-insensitive; images count
@@ -452,6 +481,14 @@ public sealed class AppState
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)
             .ToList();
+        Publish(cats);
+    }
+
+    private void Publish(IReadOnlyList<Category> cats)
+    {
+        Categories = cats;
+        DataVersion++;
+        Search.BuildCommitted(cats);
     }
 
     private System.IO.FileSystemWatcher? _watcher;
@@ -497,19 +534,17 @@ public sealed class AppState
 
     /// <summary>Most-used-then-recent snippets across all categories.</summary>
     public List<Snippet> Recents(int n) =>
-        Usage.TopIds(n)
-            .Where(_byId.ContainsKey)
+        Usage.TopIds(n, _byId.ContainsKey)
             .Select(id => _byId[id].Snippet)
             .ToList();
 
     public bool IsFavorite(string id) => Usage.IsFavorite(id);
     public void ToggleFavorite(string id) => Usage.ToggleFavorite(id);
 
-    public List<Snippet> Favorites(int max) =>
+    public List<Snippet> Favorites() =>
         Usage.FavoriteIds
             .Where(_byId.ContainsKey)
             .Select(id => _byId[id].Snippet)
-            .Take(max)
             .ToList();
 
     public void StartWatching()

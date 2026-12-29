@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace QuickText.Core.Tests;
 
@@ -98,4 +99,60 @@ public class WindowXamlRuleTests
             Assert.Contains("VerticalScrollBarVisibility", xaml);
         }
     }
+    // The control is custom, not the native OS scrollbar. Check the actual palette values,
+    // including the translucent search panel's most adverse backdrop.
+    [Fact]
+    public void Scroll_and_line_number_palette_remains_legible()
+    {
+        var ui = Path.Combine(RepoRoot(), "src", "QuickText.App", "Ui");
+        static Dictionary<string, string> Brushes(string path) =>
+            XDocument.Load(path).Descendants()
+                .Where(e => e.Name.LocalName == "SolidColorBrush")
+                .Where(e => e.Attribute("Color")?.Value.StartsWith('#') == true)
+                .ToDictionary(e => (string)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))!,
+                    e => (string)e.Attribute("Color")!);
+        static (double A, double R, double G, double B) Rgb(string color)
+        {
+            var hex = color.TrimStart('#');
+            if (hex.Length == 6) hex = "FF" + hex;
+            double channel(int i) => Convert.ToByte(hex.Substring(i, 2), 16) / 255d;
+            return (channel(0), channel(2), channel(4), channel(6));
+        }
+        static (double A, double R, double G, double B) Blend(
+            (double A, double R, double G, double B) front,
+            (double A, double R, double G, double B) back) =>
+            (1, front.R * front.A + back.R * (1 - front.A),
+                front.G * front.A + back.G * (1 - front.A),
+                front.B * front.A + back.B * (1 - front.A));
+        static double Luminance((double A, double R, double G, double B) rgb)
+        {
+            static double Linear(double v) => v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+            return .2126 * Linear(rgb.R) + .7152 * Linear(rgb.G) + .0722 * Linear(rgb.B);
+        }
+
+        foreach (bool light in new[] { false, true })
+        {
+            var palette = Brushes(Path.Combine(ui, "Theme.xaml"));
+            if (light)
+                foreach (var pair in Brushes(Path.Combine(ui, "Theme.Light.xaml"))) palette[pair.Key] = pair.Value;
+            void Check(string foreground, string background, double minimum)
+            {
+                foreach (var backdrop in new[] { Rgb("#000000"), Rgb("#FFFFFF") })
+                {
+                    var bg = Blend(Rgb(palette["Brush." + background]), backdrop);
+                    var fg = Blend(Rgb(palette["Brush." + foreground]), bg);
+                    double a = Luminance(fg), b = Luminance(bg);
+                    double ratio = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+                    Assert.True(ratio >= minimum, $"{(light ? "light" : "dark")} {foreground}/{background}: {ratio:F2} < {minimum}");
+                }
+            }
+            foreach (var surface in new[] { "Surface", "WinBg", "Panel", "CardBg", "InputBg" })
+            {
+                Check("ScrollThumb", surface, 3);
+                Check("ScrollThumbHover", surface, 3);
+            }
+            Check("LineNumber", "InputBg", 4.5);
+        }
+    }
+
 }

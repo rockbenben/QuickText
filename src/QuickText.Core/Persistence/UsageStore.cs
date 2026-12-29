@@ -98,8 +98,9 @@ public sealed class UsageStore
     }
 
     /// <summary>Snippet ids ordered by most-used then most-recent.</summary>
-    public IReadOnlyList<string> TopIds(int n) =>
+    public IReadOnlyList<string> TopIds(int n, Func<string, bool>? include = null) =>
         _stats.Usage
+            .Where(kv => include == null || include(kv.Key))
             .OrderByDescending(kv => kv.Value.Count)
             .ThenByDescending(kv => kv.Value.LastUsed)
             .Take(n)

@@ -10,7 +10,73 @@
         <CommandBinding Command="ApplicationCommands.Save" Executed="OnSaveCommand" CanExecute="CanSaveCommand"/>
         <CommandBinding Command="ApplicationCommands.Find" Executed="OnFindCommand" CanExecute="CanFindCommand"/>
     </Window.CommandBindings>
-    <Grid>
+    <Window.Resources>
+        <ui:SnippetMetricConverter x:Key="SnippetMetric"/>
+        <Style x:Key="SortAction" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Padding" Value="5,3"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="ToolTip" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="ManagerStar" TargetType="Button" BasedOn="{StaticResource GhostIconButton}">
+            <Setter Property="Content" Value="&#xE734;"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="ToolTip" Value="{Binding [Ctx.Favorite], Source={x:Static app:LocProxy.Instance}}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding Name}"/>
+            <Setter Property="Tag">
+                <Setter.Value>
+                    <MultiBinding Converter="{StaticResource FavVis}">
+                        <Binding Path="Id"/>
+                        <Binding Path="FavoriteIds" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="{x:Static Visibility.Visible}">
+                    <Setter Property="Content" Value="&#xE735;"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Star}"/>
+                    <Setter Property="ToolTip" Value="{Binding [Ctx.Unfavorite], Source={x:Static app:LocProxy.Instance}}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="LibraryTab" TargetType="Button" BasedOn="{StaticResource DarkButton}">
+            <Setter Property="Padding" Value="3,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="active">
+                    <Setter Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="GroupLink" TargetType="Button" BasedOn="{StaticResource LibraryTab}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="surface" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="surface" Property="Background" Value="{DynamicResource Brush.ButtonHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="surface" Property="Background" Value="{DynamicResource Brush.InputBg}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid SizeChanged="OnWorkspaceSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MinWidth="240" MaxWidth="320"/>
             <ColumnDefinition Width="2*"/>
@@ -19,93 +85,296 @@
         <!-- sidebar: categories over snippets, one soft panel -->
         <Border Grid.Column="0" Background="{DynamicResource Brush.Panel}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0">
-            <Grid Margin="14,16,12,14">
+            <DockPanel x:Name="Sidebar" Margin="14,10,12,8">
+                <Grid DockPanel.Dock="Top">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*" MaxHeight="176"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="LibraryTabs" Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.85*"/>
+                        <ColumnDefinition Width="1.25*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" x:Name="LibraryTab" Click="OnLibraryTab" Style="{StaticResource LibraryTab}"
+                            AutomationProperties.Name="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.AcceleratorKey="Esc">
+                        <Button.ToolTip>
+                            <TextBlock Text="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Esc'}"/>
+                        </Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE8B7;" FontSize="13" FontFamily="Segoe MDL2 Assets" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Button>
+                    <Button Grid.Column="1" x:Name="RecentTab" Click="OnLibraryTab" Style="{StaticResource LibraryTab}"
+                            AutomationProperties.Name="{Binding [Search.Recents], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.AcceleratorKey="Ctrl+1">
+                        <Button.ToolTip>
+                            <TextBlock Text="{Binding [Search.Recents], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+1'}"/>
+                        </Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE823;" FontSize="13" FontFamily="Segoe MDL2 Assets" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="RecentCount" DockPanel.Dock="Right" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [Search.Recents], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Button>
+                    <Button Grid.Column="2" x:Name="FavoritesTab" Click="OnLibraryTab" Style="{StaticResource LibraryTab}"
+                            AutomationProperties.Name="{Binding [Search.Favorites], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.AcceleratorKey="Ctrl+2">
+                        <Button.ToolTip>
+                            <TextBlock Text="{Binding [Search.Favorites], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+2'}"/>
+                        </Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE735;" FontSize="13" FontFamily="Segoe MDL2 Assets" Margin="0,0,4,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Star}"/>
+                            <TextBlock x:Name="FavoritesCount" DockPanel.Dock="Right" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding [Search.Favorites], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Button>
+                </Grid>
+                <DockPanel Grid.Row="1" x:Name="FilterStrip" Margin="0,0,0,7">
+                    <Button x:Name="GlobalTab" Style="{StaticResource LibraryTab}" Click="OnLibraryTab"
+                            MaxWidth="119" Margin="0,0,4,0" AutomationProperties.AcceleratorKey="Ctrl+3"
+                            AutomationProperties.Name="{Binding [Search.SearchAll], Source={x:Static app:LocProxy.Instance}}">
+                        <Button.ToolTip>
+                            <TextBlock Text="{Binding [Search.SearchAll], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+3'}"/>
+                        </Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="13"/>
+                            <TextBlock x:Name="GlobalLabel" Text="{Binding [Search.AllCategories], Source={x:Static app:LocProxy.Instance}}"
+                                       Margin="5,0,0,0" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="ResetFilters" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}"
+                            Visibility="Collapsed" Click="OnResetFilters" Content="&#xE711;" Width="24"
+                            AutomationProperties.Name="{Binding [Manager.ResetFilters], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding [Manager.ResetFilters], Source={x:Static app:LocProxy.Instance}}"/>
+                    <Button x:Name="AdvancedButton" Style="{StaticResource DarkButton}" Click="OnAdvanced" Padding="7,4"
+                            AutomationProperties.Name="{Binding [Manager.Advanced], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.AcceleratorKey="Ctrl+Shift+L">
+                        <DockPanel>
+                            <TextBlock x:Name="FilterGlyph" FontFamily="Segoe MDL2 Assets" Text="&#xE71C;" FontSize="13"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}"/>
+                            <TextBlock x:Name="FilterSummary" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                    </Button>
+                </DockPanel>
+                </Grid>
+                <Grid>
+                <Grid x:Name="LibraryPane" SizeChanged="OnSidebarSizeChanged">
+                <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="2*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- categories -->
+                <Grid IsHitTestVisible="False" Grid.RowSpan="7">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MaxHeight="176"/>
+                        <RowDefinition Height="3*" MinHeight="282"/>
+                    </Grid.RowDefinitions>
+                    <Border x:Name="CategoryLimit"/>
+                </Grid>
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="4,0,8,0"
-                               FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Brush.TextPrimary}"
-                               Text="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}}"/>
+                    <Button x:Name="AddCategoryButton" Style="{StaticResource DarkButton}" Click="OnAddCategory"
+                            HorizontalAlignment="Left" Padding="8,4" Margin="0,0,4,0"
+                            AutomationProperties.Name="{Binding [Manager.NewCategory], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding [Manager.NewCategory], Source={x:Static app:LocProxy.Instance}}">
+                        <DockPanel>
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding [Manager.NewCategory], Source={x:Static app:LocProxy.Instance}}"
+                                       TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                        </DockPanel>
+                    </Button>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Button x:Name="AddCategoryButton" Style="{StaticResource GhostIconButton}" Content="&#xE710;" Click="OnAddCategory"
-                                AutomationProperties.Name="{Binding [Manager.NewCategory], Source={x:Static app:LocProxy.Instance}}"
-                                ToolTip="{Binding [Manager.NewCategory], Source={x:Static app:LocProxy.Instance}}"/>
-                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE70F;" Click="OnRenameCategory"
-                                AutomationProperties.Name="{Binding [Manager.Rename], Source={x:Static app:LocProxy.Instance}}"
-                                ToolTip="{Binding [Manager.Rename], Source={x:Static app:LocProxy.Instance}}"/>
-                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE738;" Click="OnDeleteCategory"
-                                AutomationProperties.Name="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"
-                                ToolTip="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="CategoryUp" Style="{StaticResource GhostIconButton}" Content="&#xE74A;" Click="OnOrderCategory"
+                                AutomationProperties.Name="{Binding [Manager.CategoryUp], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.CategoryUp], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="CategoryDown" Style="{StaticResource GhostIconButton}" Content="&#xE74B;" Click="OnOrderCategory"
+                                AutomationProperties.Name="{Binding [Manager.CategoryDown], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.CategoryDown], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="CategoryActions" Style="{StaticResource GhostIconButton}" Content="&#xE712;" Click="OnCategoryActions"
+                                AutomationProperties.Name="{Binding [Manager.CategoryActions], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.CategoryActions], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Border Background="{DynamicResource Brush.Divider}" Width="1" Height="15" Margin="3,0"/>
                         <Button Style="{StaticResource GhostIconButton}" Content="&#xE81C;" Click="OnOpenTrash"
                                 AutomationProperties.Name="{Binding [Manager.Trash], Source={x:Static app:LocProxy.Instance}}"
                                 ToolTip="{Binding [Manager.Trash], Source={x:Static app:LocProxy.Instance}}"/>
                     </StackPanel>
                 </Grid>
-                <ListBox Grid.Row="1" x:Name="Categories" ItemTemplate="{StaticResource CategoryRowTemplate}"
-                         MaxHeight="176" Margin="0,6,0,0" AllowDrop="True"
-                         PreviewMouseLeftButtonDown="OnListPressed" PreviewMouseMove="OnListMove" Drop="OnCategoriesDrop"
-                         Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource DarkListItem}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnCategorySelected"/>
-
-                <!-- category color -->
-                <WrapPanel Grid.Row="2" Margin="6,10,0,2">
-                    <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,9,0" VerticalAlignment="Center"
-                               Text="{Binding [Manager.Color], Source={x:Static app:LocProxy.Instance}}"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="Transparent" Tag="" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#3DC2A0" Tag="#3DC2A0" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#5B9BD5" Tag="#5B9BD5" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#A98CE8" Tag="#A98CE8" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#FF8A5B" Tag="#FF8A5B" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#E8C264" Tag="#E8C264" Click="OnCategoryColor"/>
-                    <Button Style="{StaticResource ColorSwatch}" Background="#E87AA8" Tag="#E87AA8" Click="OnCategoryColor"/>
-                </WrapPanel>
+                <Grid Grid.Row="1" Margin="0,4,0,0">
+                    <TextBox x:Name="CategoryQuery" Style="{StaticResource DarkTextBox}" Padding="29,4,79,4" FontSize="12.5"
+                             AutomationProperties.Name="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"
+                             AutomationProperties.AcceleratorKey="Ctrl+K" TextChanged="OnCategoryQueryChanged"
+                             PreviewKeyDown="OnCategoryQueryKey"/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="10,0,0,0"
+                               VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Brush.Accent}"/>
+                    <TextBlock x:Name="CategoryPlaceholder" Text="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"
+                               Margin="31,0,51,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                               FontSize="12.5" Foreground="{DynamicResource Brush.TextFaint}"/>
+                    <TextBlock Text="Ctrl+K" FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="11"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,0,9,0"
+                               Foreground="{DynamicResource Brush.TextMuted}" Visibility="{Binding Visibility, ElementName=CategoryPlaceholder}"/>
+                    <TextBlock x:Name="CategoryMatchCount" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5" FlowDirection="LeftToRight"
+                               MaxWidth="49" TextTrimming="CharacterEllipsis" Margin="0,0,31,0" IsHitTestVisible="False"/>
+                    <Button x:Name="ClearCategoryQuery" Style="{StaticResource GhostIconButton}" Content="&#xE711;"
+                            Margin="0,0,3,0" HorizontalAlignment="Right" Visibility="Collapsed" Click="OnClearCategoryQuery"
+                            ToolTip="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.Name="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"/>
+                </Grid>
+                <Grid Grid.Row="2" Margin="0,4,0,0" MinHeight="38" MaxHeight="{Binding ActualHeight, ElementName=CategoryLimit}">
+                    <ListBox x:Name="Categories" ItemTemplate="{StaticResource CategoryRowTemplate}" AllowDrop="True"
+                             AutomationProperties.Name="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}}"
+                             PreviewMouseLeftButtonDown="OnListPressed" PreviewMouseMove="OnListMove" Drop="OnCategoriesDrop" PreviewMouseLeftButtonUp="OnListReleased"
+                             PreviewDragEnter="OnSnippetDragOver" PreviewDragOver="OnSnippetDragOver" PreviewDragLeave="OnSnippetDragLeave" PreviewDrop="OnSnippetDrop"
+                             ContextMenuOpening="OnCategoryMenuOpening" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnCategorySelected">
+                        <ListBox.ContextMenu>
+                            <ContextMenu Style="{StaticResource DarkContextMenu}"/>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource CategoryRailItem}">
+                                <Setter Property="ToolTip" Value="{Binding Name}"/>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                    <ListBox x:Name="CategoryMatches" Visibility="Collapsed" AllowDrop="True"
+                             PreviewDragEnter="OnSnippetDragOver" PreviewDragOver="OnSnippetDragOver" PreviewDragLeave="OnSnippetDragLeave" PreviewDrop="OnSnippetDrop" Background="Transparent" BorderThickness="0"
+                             AutomationProperties.Name="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource CategoryRailItem}"
+                             PreviewKeyDown="OnCategoryQueryKey" PreviewMouseLeftButtonUp="OnCategoryMatchClick">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel ToolTip="{Binding Name}">
+                                    <Button DockPanel.Dock="Right" Padding="5,1" Margin="6,-3,0,-3" FontSize="11.5"
+                                            Foreground="{DynamicResource Brush.Accent}" Click="OnMoveToMatch"
+                                            IsEnabled="{Binding IsEnabled, ElementName=MoveButton}"
+                                            MaxWidth="90">
+                                        <TextBlock Text="{Binding [Manager.MoveHere], Source={x:Static app:LocProxy.Instance}}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <AutomationProperties.Name>
+                                            <MultiBinding StringFormat="{}{0} · {1} → {2}">
+                                                <Binding Source="{x:Static app:LocProxy.Instance}" Path="[Manager.MoveHere]"/>
+                                                <Binding ElementName="SelectionCount" Path="Text"/>
+                                                <Binding Path="Name"/>
+                                            </MultiBinding>
+                                        </AutomationProperties.Name>
+                                        <Button.ToolTip>
+                                            <TextBlock Text="{Binding PlacementTarget.(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=ToolTip}}"/>
+                                        </Button.ToolTip>
+                                    </Button>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Category.Snippets.Count}" Margin="6,0,0,0"
+                                               Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Text="&#xE751;" FontSize="11"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Ellipse Width="8" Height="8" Margin="0,0,9,0" Fill="{Binding Category.Color, Converter={StaticResource HexBrush}}"/>
+                                    <TextBlock ui:Highlight.Text="{Binding Name}" ui:Highlight.Query="{Binding Text, ElementName=CategoryQuery}"
+                                               FontSize="13" Foreground="{DynamicResource Brush.TextPrimary}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Canvas x:Name="CategoryOverlay" IsHitTestVisible="False" ClipToBounds="True">
+                        <Border x:Name="CategoryTarget" Visibility="Collapsed" CornerRadius="7" BorderThickness="2"
+                                BorderBrush="{DynamicResource Brush.Accent}" Background="{DynamicResource Brush.RowSelected}"/>
+                    </Canvas>
+                    <TextBlock x:Name="CategoryEmpty" Margin="6,0" Visibility="Collapsed" FontSize="12" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}"/>
+                </Grid>
 
                 <!-- snippets -->
-                <Grid Grid.Row="3" Margin="0,18,0,0">
+                <Border Grid.Row="3" Background="{DynamicResource Brush.Divider}" Height="1" VerticalAlignment="Top" Margin="0,5,0,0"/>
+                <Grid Grid.Row="3" Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="4,0,8,0"
-                               FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{DynamicResource Brush.TextPrimary}"
-                               Text="{Binding [Manager.Snippets], Source={x:Static app:LocProxy.Instance}}"/>
+                    <Button x:Name="SnippetHeading" Style="{StaticResource DarkButton}" Click="OnAddSnippet"
+                            HorizontalAlignment="Left" Padding="8,4" Margin="0,0,4,0"
+                            AutomationProperties.Name="{Binding [Manager.AddSnippet], Source={x:Static app:LocProxy.Instance}}"
+                            AutomationProperties.AcceleratorKey="Ctrl+N">
+                        <DockPanel>
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding [Search.Hint.New], Source={x:Static app:LocProxy.Instance}}"
+                                       TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                        </DockPanel>
+                    </Button>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE710;" Click="OnAddSnippet"
+                        <Button x:Name="SnippetUp" Width="24" Style="{StaticResource GhostIconButton}" Content="&#xE74A;" Click="OnOrderSnippet"
+                                AutomationProperties.Name="{Binding [Manager.SnippetUp], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.SnippetUp], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="SnippetDown" Width="24" Style="{StaticResource GhostIconButton}" Content="&#xE74B;" Click="OnOrderSnippet"
+                                AutomationProperties.Name="{Binding [Manager.SnippetDown], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.SnippetDown], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="CompactNew" Visibility="Collapsed" Width="24" Style="{StaticResource GhostIconButton}" Content="&#xE710;" Click="OnAddSnippet"
                                 AutomationProperties.Name="{Binding [Manager.AddSnippet], Source={x:Static app:LocProxy.Instance}}"
-                                ToolTip="{Binding [Manager.AddSnippet], Source={x:Static app:LocProxy.Instance}}"/>
-                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE8C8;" Click="OnDuplicateSnippet"
+                                AutomationProperties.AcceleratorKey="Ctrl+N"/>
+                        <Border Background="{DynamicResource Brush.Divider}" Width="1" Height="15" Margin="4,0"/>
+                        <Button x:Name="DuplicateButton" Width="24" Style="{StaticResource GhostIconButton}" Content="&#xE8C8;" Click="OnDuplicateSnippet"
                                 AutomationProperties.Name="{Binding [Manager.Duplicate], Source={x:Static app:LocProxy.Instance}}"
-                                ToolTip="{Binding [Manager.Duplicate], Source={x:Static app:LocProxy.Instance}}"/>
-                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE738;" Click="OnDeleteSnippet"
+                                AutomationProperties.AcceleratorKey="Ctrl+D"/>
+                        <Button x:Name="DeleteButton" Width="24" Style="{StaticResource GhostIconButton}" Content="&#xE74D;" Click="OnDeleteSnippet"
                                 AutomationProperties.Name="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"
                                 ToolTip="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"/>
                     </StackPanel>
                 </Grid>
-                <Grid Grid.Row="4" Margin="0,8,0,0">
+                <Grid Grid.Row="4" Margin="0,5,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto" MaxWidth="65"/>
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="FilterBox" AutomationProperties.AcceleratorKey="Ctrl+F"
-                             ToolTip="{Binding [Manager.Filter], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="8,5"
+                             ToolTip="{Binding [Manager.Filter], Source={x:Static app:LocProxy.Instance}}" Style="{StaticResource DarkTextBox}" FontSize="12.5" Padding="30,6,8,6"
                              AutomationProperties.Name="{Binding [Manager.Filter], Source={x:Static app:LocProxy.Instance}}"
-                             TextChanged="OnFilterChanged"/>
-                    <TextBlock Text="{Binding [Manager.Filter], Source={x:Static app:LocProxy.Instance}}"
-                               FontSize="12.5" Margin="10,0,8,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsHitTestVisible="False"
+                             TextChanged="OnFilterChanged" PreviewKeyDown="OnFilterKeyDown"/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="10,0,0,0"
+                               VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Brush.TextMuted}"/>
+                    <TextBlock x:Name="FilterPlaceholder" Text="{Binding [Manager.Filter], Source={x:Static app:LocProxy.Instance}}"
+                               FontSize="12.5" Margin="31,0,51,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsHitTestVisible="False"
                                Foreground="{DynamicResource Brush.TextFaint}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -118,6 +387,10 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <TextBlock Text="Ctrl+F" FlowDirection="LeftToRight" IsHitTestVisible="False"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"
+                               FontFamily="{StaticResource Font.Mono}" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
+                               Visibility="{Binding Visibility, ElementName=FilterPlaceholder}"/>
                     <Button Grid.Column="1" x:Name="ClearFilterButton" Content="&#xE711;" Margin="4,0,0,0"
                             Click="OnClearFilter" AutomationProperties.Name="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"
                             ToolTip="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}">
@@ -131,68 +404,898 @@
                             </Style>
                         </Button.Style>
                     </Button>
+                    <Button x:Name="ConflictList" Grid.Column="2" Margin="5,0,0,0" Padding="7,4"
+                            Style="{StaticResource DarkButton}" Foreground="{DynamicResource Brush.Amber}"
+                            Visibility="Collapsed" Click="OnBrowseConflicts">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7BA;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="ConflictCount" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="ResultCount" Grid.Column="3" Margin="6,0,1,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" FlowDirection="LeftToRight"/>
+                    <Grid Grid.Row="1" Grid.ColumnSpan="4" Margin="0,5,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="1.15*"/>
+                            <ColumnDefinition Width="Auto" MaxWidth="74"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="FilterField" SelectedIndex="0" Style="{StaticResource DarkComboBox}"
+                                  FontSize="12" Padding="7,3" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{Binding [Manager.SearchField], Source={x:Static app:LocProxy.Instance}}"
+                                  ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                            <ComboBoxItem Content="{Binding [Manager.AllFields], Source={x:Static app:LocProxy.Instance}}"/>
+                            <ComboBoxItem Content="{Binding [Manager.Name], Source={x:Static app:LocProxy.Instance}}"/>
+                            <ComboBoxItem Content="{Binding [Manager.Body], Source={x:Static app:LocProxy.Instance}}"/>
+                            <ComboBoxItem Content="{Binding [Manager.Abbr], Source={x:Static app:LocProxy.Instance}}"/>
+                        </ComboBox>
+                        <Button x:Name="SortButton" Grid.Column="1" Style="{StaticResource SortAction}" Click="OnSortMenu">
+                            <DockPanel>
+                                <TextBlock x:Name="SortIcon" FontFamily="Segoe MDL2 Assets" FontSize="13" Margin="0,0,5,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}"/>
+                                <TextBlock x:Name="SortLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="SelectResults" Grid.Column="2" HorizontalAlignment="Right"
+                                Style="{StaticResource DarkButton}" Padding="6,3" Click="OnSelectResults">
+                            <DockPanel>
+                                <TextBlock Text="&#xE762;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="SelectLabel" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                            </DockPanel>
+                        </Button>
+                    </Grid>
                 </Grid>
                 <ListBox Grid.Row="5" x:Name="Snippets" Margin="0,6,0,0" AllowDrop="True"
                          SelectionMode="Extended" ContextMenuOpening="OnSnippetsMenuOpening"
-                         PreviewMouseLeftButtonDown="OnListPressed" PreviewMouseMove="OnListMove" Drop="OnSnippetsDrop"
-                         Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource DarkListItem}"
+                         PreviewMouseLeftButtonDown="OnListPressed" PreviewMouseMove="OnListMove" PreviewMouseLeftButtonUp="OnListReleased"
+                         PreviewDragEnter="OnSnippetDragOver" PreviewDragOver="OnSnippetDragOver" PreviewDragLeave="OnSnippetDragLeave" PreviewDrop="OnSnippetDrop"
+                         Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource CategoryRailItem}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnSnippetSelected">
+                    <!-- WPF needs a menu before the first ContextMenuOpening event. -->
+                    <ListBox.ContextMenu>
+                        <ContextMenu Style="{StaticResource DarkContextMenu}"/>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Body, Converter={StaticResource FirstLine}}" TextTrimming="CharacterEllipsis"
-                                           Visibility="{Binding Body, Converter={StaticResource EmptyToCollapsed}}"
-                                           FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0"/>
-                            </StackPanel>
+                            <DockPanel>
+                                <Path DockPanel.Dock="Left" Width="8" Height="14" Margin="-3,0,6,0" Cursor="SizeAll"
+                                      Data="M0,0h2v2h-2z M5,0h2v2h-2z M0,5h2v2h-2z M5,5h2v2h-2z M0,10h2v2h-2z M5,10h2v2h-2z"
+                                      VerticalAlignment="Center" Fill="{DynamicResource Brush.TextMuted}"
+                                      ToolTip="{Binding [Manager.DragHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                <CheckBox x:Name="RowCheck" DockPanel.Dock="Left" Style="{StaticResource DarkCheckBox}"
+                                          VerticalAlignment="Center" Width="24" Margin="0,0,2,0"
+                                          AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}"
+                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=TwoWay}"/>
+                                <Button x:Name="RowStar" DockPanel.Dock="Right" Style="{StaticResource ManagerStar}" Click="OnFavorite"
+                                        Margin="3,0,-6,0" VerticalAlignment="Center"/>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource AbbrKeycap}" Margin="8,0,0,0"
+                                                Visibility="{Binding Abbr, Converter={StaticResource EmptyToCollapsed}}">
+                                            <TextBlock FlowDirection="LeftToRight" FontFamily="{StaticResource Font.Mono}" FontSize="11"
+                                                       Foreground="{DynamicResource Brush.AbbrText}" MaxWidth="66" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0}{1}">
+                                                        <Binding ElementName="AbbrPrefixText" Path="Text"/>
+                                                        <Binding Path="Abbr"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </Border>
+                                        <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" Margin="0,0,6,0"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsImage}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock ui:Highlight.Text="{Binding Name}" ui:Highlight.Query="{Binding NameQuery, RelativeSource={RelativeSource AncestorType=Window}}" TextTrimming="CharacterEllipsis" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock ui:Highlight.Query="{Binding BodyQuery, RelativeSource={RelativeSource AncestorType=Window}}" TextTrimming="CharacterEllipsis"
+                                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="{Binding Body, Converter={StaticResource EmptyToCollapsed}}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Visibility, ElementName=RowMetric}" Value="Visible">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                        <ui:Highlight.Text>
+                                            <MultiBinding Converter="{StaticResource BodyLine}">
+                                                <Binding Path="Body"/>
+                                                <Binding Path="BodyQuery" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                            </MultiBinding>
+                                        </ui:Highlight.Text>
+                                    </TextBlock>
+                                    <TextBlock x:Name="RowMetric" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource Brush.Accent}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                               Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource EmptyToCollapsed}}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource SnippetMetric}">
+                                                <Binding/>
+                                                <Binding RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                <Binding Path="SortMode" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-            </Grid>
+                <Canvas Grid.Row="5" x:Name="SnippetOverlay" Margin="0,6,0,0" ClipToBounds="True" IsHitTestVisible="False">
+                    <Grid x:Name="InsertionMark" Height="8" Visibility="Collapsed">
+                        <Border CornerRadius="1" Height="2" Background="{DynamicResource Brush.Accent}"/>
+                        <Ellipse HorizontalAlignment="Left" Width="8" Height="8" Fill="{DynamicResource Brush.Accent}"/>
+                        <Ellipse HorizontalAlignment="Right" Width="8" Height="8" Fill="{DynamicResource Brush.Accent}"/>
+                    </Grid>
+                </Canvas>
+                <TextBlock x:Name="NoMatches" Grid.Row="5" Margin="6,0" VerticalAlignment="Center"
+                           TextAlignment="Center" FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
+                           TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                <Button x:Name="MoveButton" Grid.Row="6" Margin="0,6,0,0" Padding="6,5" Click="OnChooseDestination"
+                        Style="{StaticResource DarkButton}">
+                    <DockPanel>
+                        <TextBlock x:Name="MoveArrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <TextBlock x:Name="SelectionCount" Foreground="{DynamicResource Brush.Accent}"
+                                   FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="MoveLabel" Text="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}"
+                                   FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </DockPanel>
+                </Button>
+                </Grid>
+                <Grid x:Name="ShortcutPane" Visibility="Collapsed">
+                <DockPanel x:Name="ResultBrowser">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button x:Name="ShortcutSort" DockPanel.Dock="Right" Style="{StaticResource SortAction}" Margin="5,0,0,0"
+                                MaxWidth="97" Click="OnSortMenu">
+                            <DockPanel>
+                                <TextBlock Text="{Binding Text, ElementName=SortIcon}" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                           VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource Brush.Accent}"/>
+                                <TextBlock Text="{Binding Text, ElementName=SortLabel}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Grid>
+                        <TextBox x:Name="ShortcutQuery" Style="{StaticResource DarkTextBox}" Padding="27,5,27,5" FontSize="12.5"
+                                 TextChanged="OnShortcutQuery" PreviewKeyDown="OnShortcutKey"
+                                 AutomationProperties.Name="{Binding [Manager.FindShortcut], Source={x:Static app:LocProxy.Instance}}"/>
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   Foreground="{DynamicResource Brush.Accent}" IsHitTestVisible="False"/>
+                        <TextBlock x:Name="ShortcutPlaceholder" Margin="28,0,6,0" IsHitTestVisible="False" VerticalAlignment="Center"
+                                   Text="{Binding [Manager.FindShortcut], Source={x:Static app:LocProxy.Instance}}"
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12"/>
+                        <Button Style="{StaticResource GhostIconButton}" Content="&#xE711;" HorizontalAlignment="Right"
+                                Click="OnClearShortcut" Visibility="{Binding Text, ElementName=ShortcutQuery, Converter={StaticResource EmptyToCollapsed}}"
+                                AutomationProperties.Name="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"/>
+                        </Grid>
+                    </DockPanel>
+                    <UniformGrid x:Name="GlobalOrder" DockPanel.Dock="Top" Rows="1" Visibility="Collapsed" Margin="0,0,0,6">
+                        <Button x:Name="GroupResults" AutomationProperties.AcceleratorKey="Ctrl+Shift+G" Style="{StaticResource LibraryTab}" Click="OnGroupResults" Padding="3,4"
+                                ToolTip="{Binding [Manager.GroupByCategory], Source={x:Static app:LocProxy.Instance}}"
+                                AutomationProperties.Name="{Binding [Manager.GroupByCategory], Source={x:Static app:LocProxy.Instance}}">
+                            <DockPanel>
+                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock Text="{Binding [Manager.GroupByCategory], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="OrderByUses" Style="{StaticResource LibraryTab}" Click="OnResultSort" Padding="3,4" Margin="2,0"
+                                ToolTip="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource Self}}">
+                            <DockPanel>
+                                <TextBlock x:Name="UsesArrow" DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <TextBlock Text="{Binding [Manager.UseCount], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="OrderByModified" Style="{StaticResource LibraryTab}" Click="OnResultSort" Padding="3,4"
+                                ToolTip="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource Self}}">
+                            <DockPanel>
+                                <TextBlock x:Name="ModifiedArrow" DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <TextBlock Text="{Binding [Manager.Modified], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                    </UniformGrid>
+                    <DockPanel x:Name="GroupTools" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6">
+                        <Button x:Name="FoldAll" DockPanel.Dock="Right" Click="OnFoldAll" Style="{StaticResource DarkButton}"
+                                Padding="6,3" Margin="5,0,0,0" MaxWidth="100" FontSize="12"
+                                AutomationProperties.Name="{Binding Text, ElementName=FoldAllLabel}" ToolTip="{Binding Text, ElementName=FoldAllLabel}">
+                            <DockPanel>
+                                <TextBlock x:Name="FoldAllIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="FoldAllLabel" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="FindGroup" Style="{StaticResource DarkButton}" Padding="7,3" FontSize="12"
+                                HorizontalContentAlignment="Stretch" Click="OnFindGroup" AutomationProperties.AcceleratorKey="Ctrl+G"
+                                AutomationProperties.Name="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}">
+                            <DockPanel>
+                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.Accent}"
+                                           Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock DockPanel.Dock="Right" Text="Ctrl+G" Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" Margin="4,0,0,0" FontSize="11"/>
+                                <TextBlock Text="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                    <DockPanel x:Name="GlobalHeader" DockPanel.Dock="Top" Margin="3,0,1,5" Visibility="Collapsed">
+                        <Button x:Name="GlobalClear" AutomationProperties.AcceleratorKey="Esc" DockPanel.Dock="Right" Click="OnGlobalPick" Visibility="Collapsed"
+                                Style="{StaticResource GhostIconButton}" Content="&#xE711;"
+                                AutomationProperties.Name="{Binding [Manager.Unselect], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.Unselect], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="GlobalAll" AutomationProperties.AcceleratorKey="Ctrl+Shift+A" DockPanel.Dock="Right" Click="OnGlobalPick" Style="{StaticResource DarkButton}"
+                                Padding="6,2" FontSize="12" MaxWidth="88"
+                                AutomationProperties.Name="{Binding Text, ElementName=GlobalAllLabel}" ToolTip="{Binding Text, ElementName=GlobalAllLabel}">
+                            <TextBlock x:Name="GlobalAllLabel" TextTrimming="CharacterEllipsis"/>
+                        </Button>
+                        <TextBlock x:Name="GlobalSummary" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
+                                   Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                    </DockPanel>
+                    <DockPanel x:Name="ResultHints" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="1,5,1,0">
+                        <Button x:Name="ResultKeysButton" DockPanel.Dock="Right" Click="OnResultKeys" Style="{StaticResource LibraryTab}"
+                                Padding="4,2" AutomationProperties.AcceleratorKey="F1"
+                                AutomationProperties.Name="{Binding [Search.Shortcuts], Source={x:Static app:LocProxy.Instance}}">
+                            <Button.ToolTip>
+                                <TextBlock Text="{Binding [Search.Shortcuts], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  F1'}"/>
+                            </Button.ToolTip>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE765;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Accent}" Margin="0,0,4,0"/>
+                                <TextBlock Text="F1" FontSize="11"/>
+                            </StackPanel>
+                        </Button>
+                        <UniformGrid Columns="2" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <DockPanel>
+                                <Border Style="{StaticResource HintKey}" Padding="4,1">
+                                    <TextBlock x:Name="ResultHintKey" Style="{StaticResource HintKeyText}" FlowDirection="LeftToRight"/>
+                                </Border>
+                                <TextBlock x:Name="ResultHintAction" Style="{StaticResource HintLabel}" Margin="4,0,3,0" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <Border Style="{StaticResource HintKey}" Padding="4,1">
+                                    <TextBlock x:Name="PickHintKey" Style="{StaticResource HintKeyText}" FlowDirection="LeftToRight"/>
+                                </Border>
+                                <TextBlock x:Name="PickHintAction" Style="{StaticResource HintLabel}" Margin="4,0,0,0" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </UniformGrid>
+                    </DockPanel>
+                    <Border x:Name="GlobalActions" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                            Background="{DynamicResource Brush.RowSelected}" CornerRadius="8" Margin="0,5,0,0" Padding="4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*"/>
+                                <ColumnDefinition Width="1.25*"/>
+                                <ColumnDefinition Width="0.8*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="GlobalStar" AutomationProperties.AcceleratorKey="Ctrl+Shift+D" Style="{StaticResource DarkButton}" Padding="4,5" Margin="0,0,2,0"
+                                    Click="OnGlobalStar" AutomationProperties.Name="{Binding Text, ElementName=GlobalStarLabel}"
+                                    ToolTip="{Binding Text, ElementName=GlobalStarLabel}">
+                                <DockPanel>
+                                    <TextBlock x:Name="GlobalStarIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Star}" Margin="0,0,5,0"/>
+                                    <TextBlock x:Name="GlobalStarLabel" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Button>
+                            <Button x:Name="GlobalMove" AutomationProperties.AcceleratorKey="Ctrl+M" Grid.Column="1" Style="{StaticResource DarkButton}" Padding="4,5" Margin="2,0"
+                                    Click="OnMoveResult" AutomationProperties.Name="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}"
+                                    ToolTip="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}">
+                                <DockPanel>
+                                    <TextBlock Text="&#xE8DE;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}" FontSize="12"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Button>
+                            <Button x:Name="GlobalDelete" AutomationProperties.AcceleratorKey="Del" Grid.Column="2" Style="{StaticResource DarkButton}" Padding="3,5"
+                                    Margin="2,0,0,0" Click="OnDeleteResults">
+                                <DockPanel>
+                                    <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Error}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"
+                                               FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Grid>
+                        <ListBox x:Name="ShortcutRows" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectionChanged="OnResultSelected" Tag="{Binding Text, ElementName=ShortcutQuery}" AutomationProperties.Name="{Binding [Manager.FindShortcut], Source={x:Static app:LocProxy.Instance}}"
+                                 Background="Transparent" BorderThickness="0" PreviewKeyDown="OnShortcutKey"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource CategoryRailItem}"
+                                 ContextMenuOpening="OnResultMenuOpening">
+                            <ListBox.ContextMenu>
+                                <ContextMenu Style="{StaticResource DarkContextMenu}"/>
+                            </ListBox.ContextMenu>
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
+                                                    Margin="2,5,2,3" Padding="2,0,1,4">
+                                                <DockPanel>
+                                                    <Button x:Name="PickGroup" DockPanel.Dock="Right" Visibility="{Binding Name.PickVisibility}" Style="{StaticResource LibraryTab}"
+                                                            Foreground="{DynamicResource Brush.Accent}" Padding="5,2" MaxWidth="80" Click="OnPickGroup"
+                                                            AutomationProperties.Name="{Binding Name.ActionName}" ToolTip="{Binding Name.ActionName}">
+                                                        <TextBlock Text="{Binding Name.Action}" TextTrimming="CharacterEllipsis"/>
+                                                    </Button>
+                                                    <Button x:Name="FoldGroup" Click="OnFoldGroup" Style="{StaticResource GroupLink}"
+                                                            AutomationProperties.Name="{Binding Name.FoldName}" ToolTip="{Binding Name.FoldName}"
+                                                            HorizontalContentAlignment="Stretch" Padding="2,3">
+                                                        <DockPanel>
+                                                            <TextBlock Text="{Binding Name.Chevron}" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                                       VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                                            <Ellipse Width="8" Height="8" Margin="0,0,7,0"
+                                                                     Fill="{Binding Name.Category.Color, Converter={StaticResource HexBrush}}"/>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Name.CountText}" Margin="5,0,6,0"
+                                                                       VerticalAlignment="Center" FontSize="12"/>
+                                                            <TextBlock Text="{Binding Name.Category.Name}" FontWeight="SemiBold" FontSize="13"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                                        </DockPanel>
+                                                    </Button>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <CheckBox x:Name="GlobalCheck" AutomationProperties.AcceleratorKey="Ctrl+Enter" DockPanel.Dock="Left" Style="{StaticResource DarkCheckBox}"
+                                                  VerticalAlignment="Center" Width="22" Margin="0,0,3,0"
+                                                  Visibility="{Binding MoveVisibility}" IsChecked="{Binding Picked, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}"/>
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="2,0,-5,0">
+                                            <Button x:Name="ShortcutStar" Style="{StaticResource ManagerStar}" Click="OnFavorite"/>
+                                            <Button Style="{StaticResource GhostIconButton}" Click="OnEditResult" Content="&#xE70F;"
+                                                    Visibility="{Binding MoveVisibility}" AutomationProperties.AcceleratorKey="F2"
+                                                    AutomationProperties.Name="{Binding [Ctx.Edit], Source={x:Static app:LocProxy.Instance}}">
+                                                <Button.ToolTip>
+                                                    <TextBlock Text="{Binding [Ctx.Edit], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  F2'}"/>
+                                                </Button.ToolTip>
+                                            </Button>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding MoveVisibility}">
+                                            <Button Style="{StaticResource GhostIconButton}" Click="OnPreviewResult" Content="&#xE890;"
+                                                    Foreground="{DynamicResource Brush.Accent}" AutomationProperties.AcceleratorKey="Ctrl+Space"
+                                                    ToolTip="{Binding [Search.Preview], Source={x:Static app:LocProxy.Instance}}"
+                                                    AutomationProperties.Name="{Binding [Trash.Preview], Source={x:Static app:LocProxy.Instance}}"/>
+                                            <Button Style="{StaticResource GhostIconButton}" Click="OnMoveResult" Content="&#xE8DE;"
+                                                    ToolTip="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}"
+                                                    AutomationProperties.Name="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </StackPanel>
+                                        <Button Style="{StaticResource DarkButton}" Background="Transparent" BorderThickness="0"
+                                                Padding="0" HorizontalContentAlignment="Stretch" Click="OnOpenShortcut"
+                                                PreviewMouseLeftButtonDown="OnResultPressed" PreviewMouseMove="OnResultMove"
+                                                AutomationProperties.Name="{Binding Name}" ToolTip="{Binding RowHint}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="Transparent"><ContentPresenter/></Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel>
+                                                <TextBlock ui:Highlight.Text="{Binding Title}" ui:Highlight.Query="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                                <TextBlock ui:Highlight.Query="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" FontSize="12"
+                                                           TextTrimming="CharacterEllipsis" Margin="0,3,0,0"
+                                                           Visibility="{Binding Item.Body, Converter={StaticResource EmptyToCollapsed}}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}">
+                                                    <ui:Highlight.Text>
+                                                        <MultiBinding Converter="{StaticResource BodyLine}">
+                                                            <Binding Path="Item.Body"/>
+                                                            <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                                                        </MultiBinding>
+                                                    </ui:Highlight.Text>
+                                                </TextBlock>
+                                                <DockPanel Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding DetailIcon}" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"
+                                                               Visibility="{Binding MoveVisibility}"/>
+                                                    <TextBlock ui:Highlight.Text="{Binding Details}" ui:Highlight.Query="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Button>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="ShortcutEmpty" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
+                                   Margin="12,0" VerticalAlignment="Center" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                    </Grid>
+                </DockPanel>
+                <DockPanel x:Name="ResultKeysPane" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" Margin="1,0,1,8">
+                        <Button x:Name="CloseResultKeysButton" DockPanel.Dock="Right" Click="OnResultKeys" Style="{StaticResource DarkButton}"
+                                Padding="7,3" AutomationProperties.AcceleratorKey="Esc"
+                                AutomationProperties.Name="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="Esc" Margin="5,0,0,0" FontSize="11"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="&#xE765;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.Accent}"
+                                   VerticalAlignment="Center" Margin="4,0,7,0"/>
+                        <TextBlock Text="{Binding [Search.Shortcuts], Source={x:Static app:LocProxy.Instance}}" FontSize="14"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <ScrollViewer x:Name="ResultKeysScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  AutomationProperties.Name="{Binding [Search.Shortcuts], Source={x:Static app:LocProxy.Instance}}">
+                        <ItemsControl x:Name="ResultKeyGroups">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,0,4,8">
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Brush.Accent}" FontSize="12"
+                                                   FontWeight="SemiBold" Margin="1,4,0,4" TextWrapping="Wrap"/>
+                                        <ItemsControl ItemsSource="{Binding Keys}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,3">
+                                                        <Border Style="{StaticResource HintKey}" DockPanel.Dock="Right" Margin="5,0,0,0">
+                                                            <TextBlock Text="{Binding Key}" Style="{StaticResource HintKeyText}" FlowDirection="LeftToRight"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Action}" FontSize="12.5" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+                <DockPanel x:Name="GroupPicker" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button x:Name="CloseGroupPicker" Click="OnFindGroup" Style="{StaticResource DarkButton}" Padding="6,4"
+                                MaxWidth="150" AutomationProperties.AcceleratorKey="Esc"
+                                ToolTip="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}"
+                                AutomationProperties.Name="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}">
+                            <DockPanel>
+                                <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" Margin="0,0,5,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Accent}"/>
+                                <TextBlock DockPanel.Dock="Right" Text="Esc" FontSize="11" VerticalAlignment="Center"
+                                           Margin="5,0,0,0" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                <TextBlock Text="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <TextBlock x:Name="GroupTotal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0"
+                                   FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                    </DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,5">
+                        <TextBox x:Name="GroupQuery" Style="{StaticResource DarkTextBox}" Padding="26,5,6,5"
+                                 TextChanged="OnGroupQuery" FontSize="12.5"
+                                 AutomationProperties.Name="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"/>
+                        <TextBlock Text="&#xE721;" Margin="7,0,0,0" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets"
+                                   Foreground="{DynamicResource Brush.Accent}" IsHitTestVisible="False"/>
+                        <TextBlock x:Name="GroupHint" Text="{Binding [Manager.FindCategory], Source={x:Static app:LocProxy.Instance}}"
+                                   IsHitTestVisible="False" VerticalAlignment="Center" Margin="27,0,5,0" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextMuted}"/>
+                    </Grid>
+                    <Grid>
+                        <ListBox x:Name="GroupList" Background="Transparent" BorderThickness="0"
+                                 AutomationProperties.Name="{Binding [Manager.Categories], Source={x:Static app:LocProxy.Instance}}"
+                                 Tag="{Binding Text, ElementName=GroupQuery}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ItemContainerStyle="{StaticResource CategoryRailItem}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource GroupLink}" Padding="0,3" Click="OnJumpGroup"
+                                            AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}"
+                                            HorizontalContentAlignment="Stretch">
+                                        <DockPanel>
+                                            <Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="{Binding Category.Color, Converter={StaticResource HexBrush}}"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontSize="11" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"/>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Margin="5,0,9,0"/>
+                                            <TextBlock ui:Highlight.Text="{Binding Category.Name}" TextTrimming="CharacterEllipsis"
+                                                       ui:Highlight.Query="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" FontSize="13"/>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="GroupMiss" TextWrapping="Wrap" Margin="8" VerticalAlignment="Center" TextAlignment="Center"
+                                   Foreground="{DynamicResource Brush.TextMuted}" AutomationProperties.LiveSetting="Polite"/>
+                    </Grid>
+                </DockPanel>
+                </Grid>
+                <DockPanel x:Name="AdvancedPane" Visibility="Collapsed" Background="{DynamicResource Brush.Panel}">
+                    <DockPanel DockPanel.Dock="Top" Margin="2,4,0,9">
+                        <Button x:Name="CancelAdvanced" DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource GhostIconButton}"
+                                Click="OnCancelAdvanced" AutomationProperties.Name="{Binding [Dialog.Cancel], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Dialog.Cancel], Source={x:Static app:LocProxy.Instance}}"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding [Manager.Advanced], Source={x:Static app:LocProxy.Instance}}" FontSize="15"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="FilterScope" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid DockPanel.Dock="Bottom" Margin="0,9,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="99"/>
+                            <ColumnDefinition Width="1.6*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ClearChoices" Style="{StaticResource DarkButton}" Click="OnClearChoices" Padding="5,7"
+                                AutomationProperties.Name="{Binding [Manager.ResetFilters], Source={x:Static app:LocProxy.Instance}}">
+                            <TextBlock Text="{Binding [Manager.ResetFilters], Source={x:Static app:LocProxy.Instance}}" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </Button>
+                        <Button x:Name="ApplyChoices" Grid.Column="1" Style="{StaticResource DarkButtonPrimary}" Click="OnApplyChoices"
+                                Margin="6,0,0,0" Padding="6,7" AutomationProperties.Name="{Binding Text, ElementName=MatchCount}">
+                            <DockPanel>
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="MatchCount" TextTrimming="CharacterEllipsis" FontSize="12.5"
+                                           AutomationProperties.LiveSetting="Polite" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                        </Button>
+                    </Grid>
+                    <ScrollViewer x:Name="ChoicesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,4,0,0">
+                            <TextBlock x:Name="KindLabel" Style="{StaticResource FieldLabel}" Text="{Binding [Manager.SnippetType], Source={x:Static app:LocProxy.Instance}}"/>
+                            <WrapPanel x:Name="KindChoices"/>
+                            <TextBlock x:Name="StarLabel" Style="{StaticResource FieldLabel}" Margin="2,10,0,6"
+                                       Text="{Binding [Manager.StarStatus], Source={x:Static app:LocProxy.Instance}}"/>
+                            <WrapPanel x:Name="StarChoices"/>
+                            <TextBlock x:Name="UsageLabel" Style="{StaticResource FieldLabel}" Margin="2,10,0,6"
+                                       Text="{Binding [Manager.UseStatus], Source={x:Static app:LocProxy.Instance}}"/>
+                            <WrapPanel x:Name="UsageChoices"/>
+                            <TextBlock x:Name="FilterHint" Margin="2,5,4,0" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding [Manager.FilterMiss], Source={x:Static app:LocProxy.Instance}}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+                </Grid>
+            </DockPanel>
         </Border>
 
         <!-- editor · elevated work surface, matching the Settings cards -->
         <Border Grid.Column="1" Style="{StaticResource SetCard}" Margin="20,20,20,20">
-            <DockPanel x:Name="EditorPane">
-                <!-- Two COLUMNS, not two layers in one cell — the same failure the search panel's footer
-                     already fixed: left-aligned stats and a right-aligned button in the SAME cell run
-                     into each other at the window's own MinWidth, where "已使用 88 次 · 最近 …" ends
-                     exactly where 保存 begins. The stats reserve what is left and trim; the button, which
-                     must always be hittable, keeps its size. -->
-                <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0" Background="{DynamicResource Brush.CardBg}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="2,0,12,0">
-                <TextBlock x:Name="UnsavedHint" Visibility="Collapsed" FontSize="12.5" TextTrimming="CharacterEllipsis"
-                           Foreground="{DynamicResource Brush.Amber}"
-                           AutomationProperties.LiveSetting="Polite"
-                           ToolTip="{Binding [Manager.Unsaved], Source={x:Static app:LocProxy.Instance}}"
-                           Text="{Binding [Manager.Unsaved], Source={x:Static app:LocProxy.Instance}}"/>
-                <TextBlock x:Name="SavedHint" Visibility="Collapsed" Opacity="0" FontSize="12.5"
-                           Foreground="{DynamicResource Brush.Accent}"
-                           Text="{Binding [Manager.Saved], Source={x:Static app:LocProxy.Instance}}"/>
-                <TextBlock x:Name="UsageStat" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           Margin="0,0,0,0" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                           Foreground="{DynamicResource Brush.TextFaint}"/>
+            <DockPanel>
+            <Border x:Name="MoveUndoBar" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                    Background="{DynamicResource Brush.RowSelected}" CornerRadius="8" Padding="8,7" Margin="0,8,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="DismissMove" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}"
+                                Content="&#xE711;" Click="OnDismissMove" Margin="4,0,0,0"
+                                AutomationProperties.Name="{Binding [Trash.Close], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Trash.Close], Source={x:Static app:LocProxy.Instance}}"/>
+                        <Button x:Name="UndoMoveButton" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                                Click="OnUndoMove" Padding="8,5" Margin="6,0,0,0" VerticalAlignment="Center"
+                                AutomationProperties.AcceleratorKey="Ctrl+Z"
+                                AutomationProperties.Name="{Binding [Manager.UndoMove], Source={x:Static app:LocProxy.Instance}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7A7;" Foreground="{DynamicResource Brush.Accent}"
+                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding [Manager.UndoMove], Source={x:Static app:LocProxy.Instance}}"
+                                           MaxWidth="108" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <Border Style="{StaticResource HintKey}" Margin="7,0,0,0">
+                                    <TextBlock Text="Ctrl+Z" Style="{StaticResource HintKeyText}" FlowDirection="LeftToRight"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="MoveDetailsButton" Style="{StaticResource GhostIconButton}" DockPanel.Dock="Left"
+                                Click="OnMoveDetails" Content="&#xE76C;" Margin="0,0,3,0"
+                                AutomationProperties.Name="{Binding [Manager.MoveDetails], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Manager.MoveDetails], Source={x:Static app:LocProxy.Instance}}"/>
+                        <StackPanel VerticalAlignment="Center" ToolTip="{Binding ToolTip, ElementName=UndoMoveButton}">
+                            <TextBlock x:Name="MoveSummary" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"
+                                       FontSize="12.5" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="MoveOrigins" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBox x:Name="MoveDetails" Margin="3,6,3,0" Style="{StaticResource DarkTextBox}" MaxHeight="92"
+                             Padding="8,5" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             FontSize="12.5" Visibility="Collapsed" AutomationProperties.LabeledBy="{Binding ElementName=MoveSummary}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button MinWidth="100" Padding="18,8" x:Name="SaveButton" Style="{StaticResource DarkButtonPrimary}" Click="OnSave"
-                            AutomationProperties.AcceleratorKey="Ctrl+S"
-                            Content="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}}">
-                        <Button.ToolTip>
-                            <TextBlock><Run Text="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}, Mode=OneWay}"/><Run Text=" (Ctrl+S)"/></TextBlock>
-                        </Button.ToolTip>
+            </Border>
+            <!-- Undo stays available when deleting the last row disables the editor. -->
+            <Border x:Name="DeletionBar" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                    Background="{DynamicResource Brush.RowSelected}" CornerRadius="8" Padding="9,6" Margin="0,8,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" Content="&#xE81C;"
+                            Margin="5,0,0,0" Click="OnOpenTrash" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding [Manager.Trash], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding [Manager.Trash], Source={x:Static app:LocProxy.Instance}}"/>
+                    <Button x:Name="ReviewDeleted" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                            VerticalAlignment="Center" Padding="7,5" Margin="5,0,0,0" Visibility="Collapsed" Click="OnOpenTrash"
+                            AutomationProperties.Name="{Binding [Trash.Restore], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding [Trash.Destinations], Source={x:Static app:LocProxy.Instance}}">
+                        <TextBlock Text="{Binding [Trash.Restore], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}…'}"
+                                   MaxWidth="78" TextTrimming="CharacterEllipsis"/>
                     </Button>
+                    <Button x:Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                            VerticalAlignment="Center" Padding="9,5" Click="OnUndoDelete" AutomationProperties.AcceleratorKey="Ctrl+Z"
+                            AutomationProperties.Name="{Binding [Manager.UndoDelete], Source={x:Static app:LocProxy.Instance}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7A7;" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding [Manager.UndoDelete], Source={x:Static app:LocProxy.Instance}}" FontWeight="SemiBold"/>
+                            <TextBlock Text="Ctrl+Z" Margin="7,0,0,0" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding ToolTip, ElementName=UndoButton}">
+                        <TextBlock x:Name="DeletedCount" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"
+                                   FontSize="12.5" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock x:Name="DeletedNames" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <DockPanel x:Name="ResultBar" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+                <Button x:Name="BackToResults" Style="{StaticResource DarkButton}" Padding="7,4" Click="OnBackToResults"
+                        MaxWidth="155" AutomationProperties.AcceleratorKey="Esc"
+                        AutomationProperties.Name="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}"
+                        ToolTip="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.Accent}"
+                                   Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Right" Text="Esc" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
+                                   Foreground="{DynamicResource Brush.TextMuted}"/>
+                        <TextBlock Text="{Binding [Manager.BackResults], Source={x:Static app:LocProxy.Instance}}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Button>
+                <Button x:Name="QuickEdit" DockPanel.Dock="Right" Style="{StaticResource DarkButtonPrimary}" Padding="9,5" MaxWidth="130"
+                        AutomationProperties.Name="{Binding [Ctx.Edit], Source={x:Static app:LocProxy.Instance}}" Click="OnQuickEdit"
+                        AutomationProperties.AcceleratorKey="F2" ToolTip="{Binding [Ctx.Edit], Source={x:Static app:LocProxy.Instance}}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding [Ctx.Edit], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  F2'}"
+                                   FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock x:Name="ResultPosition" VerticalAlignment="Center" FlowDirection="LeftToRight"
+                               Foreground="{DynamicResource Brush.TextMuted}" FontSize="12" Margin="4,0"/>
+                    <Button x:Name="PreviousResult" Style="{StaticResource GhostIconButton}" Content="&#xE70E;" Click="OnStepSnippet"
+                            AutomationProperties.Name="{Binding [Manager.PreviousSnippet], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding ToolTip, ElementName=PreviousSnippet}" AutomationProperties.AcceleratorKey="Ctrl+PageUp"/>
+                    <Button x:Name="NextResult" Style="{StaticResource GhostIconButton}" Content="&#xE70D;" Click="OnStepSnippet" Margin="0,0,6,0"
+                            AutomationProperties.Name="{Binding [Manager.NextSnippet], Source={x:Static app:LocProxy.Instance}}"
+                            ToolTip="{Binding ToolTip, ElementName=NextSnippet}" AutomationProperties.AcceleratorKey="Ctrl+PageDown"/>
                 </StackPanel>
-                </Grid>
+            </DockPanel>
+            <Grid>
+            <Grid x:Name="ResultPreview" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="2,4,2,12">
+                    <TextBlock Visibility="{Binding Visibility, ElementName=MoveNotice}" Text="{Binding Text, ElementName=MoveMessage}"
+                               Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold" Margin="0,0,0,6"
+                               TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="ResultTitle" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="18"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                    <DockPanel Margin="0,6,0,0">
+                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Brush.Accent}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="ResultDetail" FontSize="12" Foreground="{DynamicResource Brush.TextMuted}"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </DockPanel>
+                </StackPanel>
+                <TextBox Grid.Row="1" x:Name="ResultText" Style="{StaticResource DarkTextBox}" IsReadOnly="True"
+                         IsInactiveSelectionHighlightEnabled="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Top" Padding="12" FontSize="14" AutomationProperties.LabeledBy="{Binding ElementName=ResultTitle}"/>
+                <Image Grid.Row="1" x:Name="ResultImage" Visibility="Collapsed" Stretch="Uniform" FlowDirection="LeftToRight"
+                       RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="{Binding Text, ElementName=ResultTitle}"/>
+            </Grid>
+            <DockPanel x:Name="EditorPane" AllowDrop="True" PreviewDragOver="OnImageDragOver" PreviewDrop="OnImageDrop">
+                <!-- Keep the current item and save action in reach when the form scrolls. -->
+                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
+                        Padding="0,0,0,8" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel x:Name="EditorIdentity" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="15" Margin="2,0,7,0"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}"/>
+                            <TextBlock x:Name="EditorCategory" VerticalAlignment="Center" MaxWidth="100" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="12.5"
+                                       Foreground="{DynamicResource Brush.TextMuted}"/>
+                            <TextBlock Text="/" Margin="8,0" Foreground="{DynamicResource Brush.TextFaint}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="EditorTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextPrimary}"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </DockPanel>
+                        <Border x:Name="MoveNotice" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                Background="{DynamicResource Brush.RowSelected}" CornerRadius="6" Margin="0,0,6,0" Padding="8,3">
+                            <DockPanel TextElement.Foreground="{DynamicResource Brush.Accent}">
+                                <TextBlock x:Name="MoveSymbol" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="MoveMessage" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
+                        </Border>
+                        <StackPanel x:Name="EditorSteps" Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock x:Name="EditorPosition" FlowDirection="LeftToRight" Margin="0,0,8,0"
+                                       Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" FontSize="12"/>
+                            <Button x:Name="PreviousSnippet" Style="{StaticResource GhostIconButton}" Content="&#xE70E;"
+                                    Click="OnStepSnippet" AutomationProperties.AcceleratorKey="Ctrl+PageUp"
+                                    AutomationProperties.Name="{Binding [Manager.PreviousSnippet], Source={x:Static app:LocProxy.Instance}}">
+                                <Button.ToolTip>
+                                    <TextBlock Text="{Binding [Manager.PreviousSnippet], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+PageUp'}"/>
+                                </Button.ToolTip>
+                            </Button>
+                            <Button x:Name="NextSnippet" Style="{StaticResource GhostIconButton}" Content="&#xE70D;"
+                                    Click="OnStepSnippet" AutomationProperties.AcceleratorKey="Ctrl+PageDown"
+                                    AutomationProperties.Name="{Binding [Manager.NextSnippet], Source={x:Static app:LocProxy.Instance}}">
+                                <Button.ToolTip>
+                                    <TextBlock Text="{Binding [Manager.NextSnippet], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+PageDown'}"/>
+                                </Button.ToolTip>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border x:Name="BatchBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10"
+                        Background="{DynamicResource Brush.RowSelected}" CornerRadius="8" Padding="7,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto" MaxWidth="145"/>
+                            <ColumnDefinition Width="Auto" MaxWidth="91"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ReviewButton" Style="{StaticResource DarkButton}" Padding="5,4" HorizontalAlignment="Left"
+                                Background="Transparent" BorderThickness="0" Click="OnReviewSelection">
+                            <DockPanel>
+                                <TextBlock x:Name="ReviewArrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="10" Foreground="{DynamicResource Brush.Accent}" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="BatchCount" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"
+                                           AutomationProperties.LiveSetting="Polite" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BatchMove" Grid.Column="1" Style="{StaticResource DarkButtonPrimary}" Padding="9,5" Margin="4,0"
+                                Click="OnChooseDestination" IsEnabled="{Binding IsEnabled, ElementName=MoveButton}">
+                            <DockPanel>
+                                <TextBlock Text="&#xE8DE;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}" FontSize="12.5"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="BatchDelete" Grid.Column="2" Padding="8,5" Style="{StaticResource DarkButton}" Margin="1,0,4,0"
+                                IsEnabled="{Binding IsEnabled, ElementName=DeleteButton}" Click="OnDeleteSnippet">
+                            <DockPanel>
+                                <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [Manager.Delete], Source={x:Static app:LocProxy.Instance}}"
+                                           FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="KeepPrimary" Grid.Column="3" Content="&#xE711;" Style="{StaticResource GhostIconButton}"
+                                Click="OnKeepPrimary" ToolTip="{Binding [Manager.KeepOne], Source={x:Static app:LocProxy.Instance}}"
+                                AutomationProperties.Name="{Binding [Manager.KeepOne], Source={x:Static app:LocProxy.Instance}}"/>
+                    </Grid>
+                </Border>
+                <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0"
+                        Margin="0,10,0,0" Padding="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="2,0,12,0">
+                            <DockPanel Visibility="{Binding Visibility, ElementName=UnsavedHint}">
+                                <Ellipse Fill="{DynamicResource Brush.Amber}" Width="7" Height="7" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="UnsavedHint" Visibility="Collapsed" FontSize="13" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource Brush.Amber}" FontWeight="SemiBold"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           AutomationProperties.Name="{Binding [Manager.Unsaved], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0} · Ctrl+S'}"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           Text="{Binding [Manager.Unsaved], Source={x:Static app:LocProxy.Instance}}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="ChangedFields" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                                       Visibility="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource EmptyToCollapsed}}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            <TextBlock x:Name="SavedHint" Visibility="Collapsed" Opacity="0" FontSize="13" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Brush.Accent}"/>
+                            <TextBlock x:Name="UsageStat" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Brush.TextFaint}"/>
+                            <TextBlock x:Name="ModifiedStat" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding Visibility, ElementName=UsageStat}" Foreground="{DynamicResource Brush.TextMuted}"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Padding="13,8" x:Name="SaveButton" VerticalAlignment="Center"
+                                Style="{StaticResource DarkButtonPrimary}" Click="OnSave" AutomationProperties.AcceleratorKey="Ctrl+S"
+                                AutomationProperties.Name="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}}">
+                            <Button.ToolTip>
+                                <TextBlock Text="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}, StringFormat='{}{0}  ·  Ctrl+S'}"/>
+                            </Button.ToolTip>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{Binding [Manager.Save], Source={x:Static app:LocProxy.Instance}}" VerticalAlignment="Center"/>
+                                <Border BorderBrush="{Binding Foreground, ElementName=SaveButton}" BorderThickness="1" Opacity="0.75"
+                                        Padding="4,1" CornerRadius="4" Margin="10,0,0,0">
+                                    <TextBlock Text="Ctrl+S" FontFamily="{StaticResource Font.Mono}" FontSize="11" FlowDirection="LeftToRight"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+                <ListBox x:Name="SelectionReview" DockPanel.Dock="Top" Visibility="Collapsed"
+                         AutomationProperties.Name="{Binding [Manager.Review], Source={x:Static app:LocProxy.Instance}}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Padding="4,9">
+                                            <ContentPresenter/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" Content="&#xE711;"
+                                        Margin="10,0,0,0" Click="OnRemoveSelection" ToolTip="{Binding [Manager.Unselect], Source={x:Static app:LocProxy.Instance}}">
+                                    <AutomationProperties.Name>
+                                        <MultiBinding StringFormat="{}{0} · {1}">
+                                            <Binding Source="{x:Static app:LocProxy.Instance}" Path="[Manager.Unselect]"/>
+                                            <Binding Path="Name"/>
+                                        </MultiBinding>
+                                    </AutomationProperties.Name>
+                                </Button>
+                                <TextBlock DockPanel.Dock="Left" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Accent}" Margin="0,0,12,0"/>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource AbbrKeycap}" Margin="6,0,0,0"
+                                                Visibility="{Binding Abbr, Converter={StaticResource EmptyToCollapsed}}">
+                                            <TextBlock FontSize="11.5" FontFamily="{StaticResource Font.Mono}" MaxWidth="90"
+                                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.AbbrText}" FlowDirection="LeftToRight">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0}{1}">
+                                                        <Binding ElementName="AbbrPrefixText" Path="Text"/>
+                                                        <Binding Path="Abbr"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Body, Converter={StaticResource FirstLine}}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
                 <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid MinHeight="{Binding ViewportHeight, ElementName=EditorScroll}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -200,39 +1303,122 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" x:Name="NameLabel" Style="{StaticResource FieldLabel}"
-                                   Text="{Binding [Manager.Name], Source={x:Static app:LocProxy.Instance}}"/>
-                        <TextBox Grid.Row="1" x:Name="SnippetName" Style="{StaticResource DarkTextBox}" FontSize="14"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=NameLabel}"/>
-
-                        <TextBlock Grid.Row="2" x:Name="AbbrLabel" Style="{StaticResource FieldLabel}" Margin="2,18,0,6"
-                                   Text="{Binding [Manager.Abbr], Source={x:Static app:LocProxy.Instance}}"/>
-                        <!-- The conflict hint is error text — it must never lose a word to the card edge. A
-                             horizontal StackPanel measures children at INFINITE width, so at MinWidth the hint
-                             was sliced mid-sentence with no ellipsis; it now gets its own row and
-                             wraps. The prefix+box pair stays on line one. -->
-                        <Grid Grid.Row="3">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*" MinWidth="130" MaxWidth="175"/>
+                            </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Left">
-                                <TextBlock x:Name="AbbrPrefixText" VerticalAlignment="Center" Margin="0,0,3,0"
-                                           FontFamily="{StaticResource Font.Mono}" FontSize="14" Foreground="{DynamicResource Brush.TextMuted}"
-                                           ToolTip="{Binding [Settings.AbbrPrefixHint], Source={x:Static app:LocProxy.Instance}}"/>
-                                <TextBox x:Name="Abbr" Style="{StaticResource DarkTextBox}" Width="180"
-                                         AutomationProperties.LabeledBy="{Binding ElementName=AbbrLabel}"
-                                         FontFamily="{StaticResource Font.Mono}" TextChanged="OnAbbrChanged"/>
-                            </StackPanel>
-                            <TextBlock Grid.Row="1" x:Name="AbbrConflict" Margin="2,6,0,0" FontSize="12.5" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource Brush.Error}" Visibility="Collapsed"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" x:Name="RenameSnippet" Style="{StaticResource DarkButton}"
+                                        Background="Transparent" BorderThickness="0" Padding="5,1" Click="OnRenameSnippet"
+                                        AutomationProperties.AcceleratorKey="F2"
+                                        AutomationProperties.Name="{Binding [Manager.Rename], Source={x:Static app:LocProxy.Instance}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                                   FontSize="12" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,5,0"/>
+                                        <TextBlock Text="{Binding [Manager.Rename], Source={x:Static app:LocProxy.Instance}}"
+                                                   FontSize="12" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                        <TextBlock Text="F2" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.TextFaint}"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="NameLabel" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"
+                                           Margin="2,0,0,0" VerticalAlignment="Center"
+                                           Text="{Binding [Manager.Name], Source={x:Static app:LocProxy.Instance}}"/>
+                            </DockPanel>
+                            <TextBox Grid.Row="1" x:Name="SnippetName" Style="{StaticResource DarkTextBox}" FontSize="14"
+                                     AutomationProperties.Name="{Binding Text, ElementName=NameLabel}"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=NameLabel}"/>
+                            <TextBlock Grid.Column="2" x:Name="AbbrLabel" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"
+                                       Text="{Binding [Manager.Abbr], Source={x:Static app:LocProxy.Instance}}"/>
+                            <Border Grid.Row="1" Grid.Column="2" CornerRadius="7" BorderThickness="1"
+                                    Background="{DynamicResource Brush.InputBg}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.InputBorder}"/>
+                                        <Style.Triggers>
+                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel FlowDirection="LeftToRight">
+                                    <TextBlock x:Name="AbbrPrefixText" Margin="9,0,0,0" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource Font.Mono}" FontSize="14" Foreground="{DynamicResource Brush.AbbrText}"
+                                               MaxWidth="52" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding [Manager.AbbrEmpty], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <Button x:Name="ClearAbbr" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}"
+                                            Content="&#xE711;" Margin="0,0,3,0" Click="OnClearAbbr"
+                                            Visibility="{Binding Text, ElementName=Abbr, Converter={StaticResource EmptyToCollapsed}}"
+                                            ToolTip="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"
+                                            AutomationProperties.Name="{Binding [Common.Clear], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <TextBox x:Name="Abbr" Style="{StaticResource DarkTextBox}" Padding="2,7,2,7" FontSize="14"
+                                             BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="{Binding Text, ElementName=AbbrLabel}"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=AbbrLabel}"
+                                             FontFamily="{StaticResource Font.Mono}" TextChanged="OnAbbrChanged"/>
+                                </DockPanel>
+                            </Border>
+                            <Border x:Name="NameHint" Grid.Row="2" Grid.ColumnSpan="3" Visibility="Collapsed"
+                                    Background="{DynamicResource Brush.RowSelected}" CornerRadius="7" Margin="0,7,0,0" Padding="9,6">
+                                <DockPanel>
+                                    <Button x:Name="UseName" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                                            Padding="8,3" Margin="7,0,0,0" Click="OnUseName" MaxWidth="158"
+                                            ToolTip="{Binding Text, ElementName=SuggestedName}"
+                                            AutomationProperties.Name="{Binding Text, ElementName=SuggestedName}">
+                                        <TextBlock x:Name="SuggestedName" Foreground="{DynamicResource Brush.Accent}"
+                                                   FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                    </Button>
+                                    <TextBlock x:Name="NameHintIcon" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Accent}" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="NameHintText" FontSize="12.5" Foreground="{DynamicResource Brush.TextPrimary}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"/>
+                                </DockPanel>
+                            </Border>
+                            <Border Grid.Row="3" Grid.ColumnSpan="3" x:Name="ConflictPanel" Margin="0,8,0,0"
+                                    Background="{DynamicResource Brush.RowHover}" BorderBrush="{DynamicResource Brush.Stroke}"
+                                    BorderThickness="1" CornerRadius="8" Padding="10,8" Visibility="Collapsed">
+                                <DockPanel>
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE7BA;"
+                                               Foreground="{DynamicResource Brush.Amber}" Margin="0,2,9,0"/>
+                                    <StackPanel>
+                                        <TextBlock x:Name="AbbrConflict" TextWrapping="Wrap" FontSize="12.5"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" AutomationProperties.LiveSetting="Polite"/>
+                                        <WrapPanel Margin="0,4,0,0">
+                                            <Button x:Name="UseSuggestion" Style="{StaticResource DarkButton}" Click="OnUseSuggestion"
+                                                    Foreground="{DynamicResource Brush.Accent}" Padding="9,4" Margin="0,4,6,0">
+                                                <TextBlock x:Name="SuggestionLabel" FontSize="12.5" TextTrimming="CharacterEllipsis" MaxWidth="245"/>
+                                            </Button>
+                                            <Button Style="{StaticResource DarkButton}" Padding="9,4" Margin="0,4,0,0" Click="OnBrowseConflicts"
+                                                    FontSize="12.5" Content="{Binding [Manager.AbbrConflicts], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <DockPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,7,0,0" x:Name="TriggerPreview" Visibility="Collapsed">
+                                <Border Style="{StaticResource AbbrKeycap}" Margin="0,0,9,0">
+                                    <TextBlock x:Name="TriggerText" FontFamily="{StaticResource Font.Mono}" FlowDirection="LeftToRight"
+                                               MaxWidth="135" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.AbbrText}"/>
+                                </Border>
+                                <TextBlock x:Name="TriggerHint" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextMuted}"/>
+                            </DockPanel>
                         </Grid>
 
                         <!-- Was a DockPanel with LastChildFill="False": every Right-docked child takes its
                              desired width and the LAST one absorbs whatever remains — which in French was
                              nothing, so the line-numbers checkbox rendered as a box with no label. A label
                              column plus a WrapPanel lets the controls drop to a second line instead. -->
-                        <Grid Grid.Row="4" Margin="2,18,0,6">
+                        <Grid x:Name="BodyHeader" Grid.Row="1" Margin="2,14,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
@@ -255,7 +1441,39 @@
                                         ToolTip="{Binding [Manager.Expand], Source={x:Static app:LocProxy.Instance}}"/>
                             </WrapPanel>
                         </Grid>
-                        <ui:BodyEditor Grid.Row="5" x:Name="Body" MinHeight="120" ShowStatusBar="True"
+                        <DockPanel x:Name="ImageHeader" Grid.Row="1" Margin="2,14,0,6" Visibility="Collapsed">
+                            <Button x:Name="ViewImage" DockPanel.Dock="Right" Style="{StaticResource AccentTextIconButton}"
+                                    Click="OnViewImage" Content="{Binding [Image.View], Source={x:Static app:LocProxy.Instance}}"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" VerticalAlignment="Center"
+                                       Text="{Binding [Manager.ImageSection], Source={x:Static app:LocProxy.Instance}}"/>
+                        </DockPanel>
+                        <Button x:Name="ImageCanvas" Grid.Row="2" Visibility="Collapsed" MinHeight="156"
+                                Click="OnViewImage" Style="{StaticResource DarkButton}" Padding="0"
+                                Background="{DynamicResource Brush.InputBg}" BorderBrush="{DynamicResource Brush.InputBorder}"
+                                AutomationProperties.Name="{Binding [Image.View], Source={x:Static app:LocProxy.Instance}}"
+                                ToolTip="{Binding [Image.View], Source={x:Static app:LocProxy.Instance}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="8"
+                                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="10">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Grid FlowDirection="LeftToRight">
+                                <Grid.Background>
+                                    <ImageBrush x:Name="SnippetImage" Stretch="Uniform"/>
+                                </Grid.Background>
+                                <TextBlock x:Name="ImageStatus" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextMuted}"/>
+                            </Grid>
+                        </Button>
+                        <ui:BodyEditor Grid.Row="2" x:Name="Body" MinHeight="120" ShowStatusBar="True"
                                        MaxHeight="{Binding ViewportHeight, ElementName=EditorScroll}"
                                        AutomationProperties.LabeledBy="{Binding ElementName=BodyLabel}"/>
 
@@ -264,65 +1482,111 @@
                              output-mode combo (and the Save button below it) were clipped by the card. Wrapping
                              drops the output-mode pair onto its own line instead. The label and combo are one
                              inner group so they can only wrap together. -->
-                        <WrapPanel Grid.Row="6" Margin="2,12,0,0">
+                        <WrapPanel Grid.Row="3" Margin="2,12,0,0">
+                            <Button x:Name="SwitchContent" AutomationProperties.Name="{Binding Text, ElementName=SwitchLabel}" Style="{StaticResource DarkButton}" Margin="0,0,16,4"
+                                    Padding="10,4" Visibility="Collapsed" VerticalAlignment="Center" Click="OnSwitchContent">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8AB;" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SwitchLabel"/>
+                                </StackPanel>
+                            </Button>
                             <CheckBox x:Name="UseVars" Style="{StaticResource DarkCheckBox}" VerticalAlignment="Center"
                                       Margin="0,0,28,4"
                                       Checked="OnUseVarsToggled" Unchecked="OnUseVarsToggled"
                                       Content="{Binding [Manager.UseVars], Source={x:Static app:LocProxy.Instance}}"
                                       ToolTip="{Binding [Manager.UseVarsHint], Source={x:Static app:LocProxy.Instance}}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock x:Name="OutputModeLabel" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="13"
+                                <TextBlock x:Name="OutputModeLabel" MaxWidth="100" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="13"
                                            Foreground="{DynamicResource Brush.TextMuted}"
                                            Text="{Binding [Manager.OutputMode], Source={x:Static app:LocProxy.Instance}}"/>
-                                <!-- MinWidth, not Width: the items are translated, and the longest ("Suivre les
-                                     réglages globaux", fr) needs ~205 DIP against a hard 140. A ComboBox with no
-                                     Width measures to its widest item, so every language gets the room it needs
-                                     and 140 only sets the floor for the short ones. The WrapPanel above absorbs
-                                     the extra width at narrow window sizes. -->
-                                <ComboBox x:Name="OutputMode" MinWidth="140" VerticalAlignment="Center" Style="{StaticResource DarkComboBox}"
-                                          AutomationProperties.LabeledBy="{Binding ElementName=OutputModeLabel}"
-                                          ToolTip="{Binding [Manager.OutputModeHint], Source={x:Static app:LocProxy.Instance}}"/>
+                                <ComboBox x:Name="OutputMode" MinWidth="140" MaxWidth="230" VerticalAlignment="Center"
+                                          Style="{StaticResource DarkComboBox}" AutomationProperties.LabeledBy="{Binding ElementName=OutputModeLabel}"
+                                          ToolTip="{Binding [Manager.OutputModeHint], Source={x:Static app:LocProxy.Instance}}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" MaxWidth="182" TextWrapping="Wrap"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                         </WrapPanel>
 
-                        <StackPanel Grid.Row="7" Margin="0,12,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <CheckBox x:Name="ImageToggle" Style="{StaticResource DisclosureToggle}"
-                                          Checked="OnImageSectionToggled" Unchecked="OnImageSectionToggled"
-                                          Content="{Binding [Manager.ImageSection], Source={x:Static app:LocProxy.Instance}}"/>
-                                <Border x:Name="ImagePeek" Width="20" Height="20" Margin="10,0,0,0" CornerRadius="4"
-                                        Background="{DynamicResource Brush.InputBg}"
-                                        BorderBrush="{DynamicResource Brush.InputBorder}" BorderThickness="1"
-                                        VerticalAlignment="Center" Visibility="Collapsed">
-                                    <Image x:Name="SnippetImagePeek" Stretch="Uniform" Margin="1"/>
-                                </Border>
-                            </StackPanel>
-
-                            <Grid x:Name="ImageSection" Margin="0,10,0,0"
-                                        Visibility="Collapsed">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Width="72" Height="72" CornerRadius="12" Background="{DynamicResource Brush.InputBg}"
-                                        BorderBrush="{DynamicResource Brush.InputBorder}" BorderThickness="1">
-                                    <Image x:Name="SnippetImage" Stretch="Uniform" Margin="4"/>
-                                </Border>
-                                <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
-                                    <!-- No inner "图片" label: the disclosure title sits directly above the
-                                         expanded section, and repeating it only doubled the word. -->
-                                    <Button Style="{StaticResource DarkButton}" Padding="12,6" Margin="0,0,8,8" Click="OnImageFromClipboard"
-                                                Content="{Binding [Manager.FromClipboard], Source={x:Static app:LocProxy.Instance}}"/>
-                                    <Button Style="{StaticResource DarkButton}" Padding="12,6" Margin="0,0,8,8" Click="OnImageFromFile"
-                                                Content="{Binding [Manager.FromFile], Source={x:Static app:LocProxy.Instance}}"/>
-                                    <Button Style="{StaticResource DarkButton}" Padding="12,6" Margin="0,0,8,8" Click="OnImageRemove"
-                                                Content="{Binding [Manager.RemoveImage], Source={x:Static app:LocProxy.Instance}}"/>
-                                </WrapPanel>
-                            </Grid>
+                        <StackPanel Grid.Row="4" Margin="0,10,0,0">
+                            <TextBlock x:Name="EnterWarning" Visibility="Collapsed" Foreground="{DynamicResource Brush.Amber}"
+                                       Margin="2,0,0,10" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <CheckBox x:Name="ImageToggle" Style="{StaticResource DisclosureToggle}"
+                                      Checked="OnImageSectionToggled" Unchecked="OnImageSectionToggled"
+                                      Content="{Binding [Image.Add], Source={x:Static app:LocProxy.Instance}}"/>
+                            <WrapPanel x:Name="ImageSection" Visibility="Collapsed" Margin="0,4,0,0">
+                                <TextBlock x:Name="ReplaceLabel" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"
+                                           Margin="2,4,12,4" Text="{Binding [Image.Replace], Source={x:Static app:LocProxy.Instance}}"/>
+                                <Button Style="{StaticResource DarkButton}" Margin="0,3,8,3" Click="OnImageFromFile"
+                                        Content="{Binding [Manager.FromFile], Source={x:Static app:LocProxy.Instance}}"/>
+                                <Button Style="{StaticResource DarkButton}" Margin="0,3,8,3" Click="OnImageFromClipboard"
+                                        Content="{Binding [Manager.FromClipboard], Source={x:Static app:LocProxy.Instance}}"/>
+                                <Button x:Name="RemoveImage" Style="{StaticResource DarkButton}" Margin="0,3,8,3"
+                                        Click="OnImageRemove" Background="Transparent"
+                                        Content="{Binding [Manager.RemoveImage], Source={x:Static app:LocProxy.Instance}}"/>
+                                <TextBlock x:Name="DropHint" Margin="2,4,0,4" FontSize="12" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
+                                           Text="{Binding [Image.Drop], Source={x:Static app:LocProxy.Instance}}"/>
+                            </WrapPanel>
                         </StackPanel>
 
                     </Grid>
                 </ScrollViewer>
+            </DockPanel>
+            </Grid>
+            </DockPanel>
+        </Border>
+        <Border x:Name="ResultDropPanel" Grid.Column="1" Style="{StaticResource SetCard}" Margin="20"
+                Visibility="Collapsed" AllowDrop="True" PreviewDragEnter="OnResultDragOver" PreviewDragOver="OnResultDragOver"
+                PreviewDragLeave="OnResultDragLeave" PreviewDrop="OnResultDrop">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource HintKey}" Margin="6,0">
+                            <TextBlock Text="Esc" Style="{StaticResource HintKeyText}"/>
+                        </Border>
+                        <TextBlock Text="{Binding [Dialog.Cancel], Source={x:Static app:LocProxy.Instance}}"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ResultDropTitle" Style="{StaticResource SetHeader}" TextTrimming="CharacterEllipsis"
+                               Text="{Binding [Manager.MoveTo], Source={x:Static app:LocProxy.Instance}}"/>
+                </DockPanel>
+                <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.RowSelected}" CornerRadius="8"
+                        Padding="12,10" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8DE;" FontSize="17" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0"/>
+                        <StackPanel>
+                            <TextBlock x:Name="ResultDropMessage" Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="ResultDropSource" Foreground="{DynamicResource Brush.TextMuted}" FontSize="12"
+                                       Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <ListBox x:Name="ResultTargets" ItemContainerStyle="{StaticResource CategoryRailItem}" Focusable="False"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" BorderThickness="0"
+                         AutomationProperties.LabeledBy="{Binding ElementName=ResultDropTitle}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel x:Name="Destination" Margin="0,4">
+                                <Ellipse Width="9" Height="9" Margin="0,0,10,0" Fill="{Binding Category.Color, Converter={StaticResource HexBrush}}"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Change}" FlowDirection="LeftToRight" FontSize="13"
+                                           Margin="12,0,0,0" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                <TextBlock Text="{Binding Category.Name}" Foreground="{DynamicResource Brush.TextPrimary}"
+                                           FontSize="14" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Count}" Value="0">
+                                    <Setter TargetName="Destination" Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </DockPanel>
         </Border>
     </Grid>

@@ -8,8 +8,18 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using QuickText.App;
+using QuickText.Core.Search;
 
 namespace QuickText.App.Ui;
+
+public sealed class SettingsSummaryVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is double height && height >= 310 ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
 
 /// <summary>Snippet-relative image path -> a loaded, file-unlocked, frozen BitmapImage (null if
 /// missing or outside the library). Decoded images are cached by path, file stamp and decode width;
@@ -198,37 +208,112 @@ public sealed class HexToBrushConverter : IValueConverter
 }
 
 /// <summary>Snippet id -> Visible when it is a favorite, else Collapsed.</summary>
-public sealed class FavoriteVisibilityConverter : IValueConverter
+public sealed class FavoriteVisibilityConverter : IMultiValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is string id && AppState.Current.IsFavorite(id) ? Visibility.Visible : Visibility.Collapsed;
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        => values is [string id, HashSet<string> favorites] && favorites.Contains(id)
+            ? Visibility.Visible : Visibility.Collapsed;
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
 
-/// <summary>Body text -> first non-empty line, trimmed, for a single-line preview.</summary>
+/// <summary>Body text -> first line, trimmed, for a single-line preview.</summary>
 public sealed class FirstLineConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => FirstLine(value as string);
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+
+    /// <summary>The single-line preview shared with the result row's body subtitle.</summary>
+    internal static string FirstLine(string? value)
     {
-        var s = value as string ?? "";
+        var s = value ?? "";
         int nl = s.IndexOfAny(new[] { '\r', '\n' });
         if (nl >= 0) s = s.Substring(0, nl);
         return s.Trim();
     }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => throw new NotSupportedException();
 }
 
-/// <summary>List index -> quick-send badge "1".."9" for the first nine rows, else empty.</summary>
-public sealed class IndexBadgeConverter : IValueConverter
+/// <summary>Result row + live query -> the single body line its subtitle previews. A body-only hit
+/// has no other explanation on the row, so show the first line that contains the query — the line
+/// <see cref="Highlight"/> accents. Browsing (no query) and hits already explained by the name,
+/// abbreviation or pinyin keep the first line: their preview must not drift to a line that merely
+/// happens to contain the same letters.</summary>
+public sealed class BodyLineConverter : IMultiValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is int i && i >= 0 && i < 9 ? (i + 1).ToString() : "";
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length > 0 && values[0] is string text)
+        {
+            var term = values.Length > 1 ? values[1] as string : null;
+            return Excerpt(text, string.IsNullOrEmpty(term) ? -1 : text.IndexOf(term, StringComparison.OrdinalIgnoreCase), false);
+        }
+        if (values.Length == 0 || values[0] is not SearchHit hit) return "";
+        var body = hit.Snippet.Body;
+        if (string.IsNullOrEmpty(body)) return "";
+        return Excerpt(hit, values.Length > 1 ? values[1] as string : null);
+    }
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    internal static int MatchOffset(SearchHit hit, string? query) =>
+        hit.Kind == MatchKind.Body && !string.IsNullOrWhiteSpace(query)
+            ? hit.Snippet.Body.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) : -1;
+
+    // Keep a late match visible even in a narrow row. Bound the number of WPF runs
+    // created for repeated matches in a single very long line.
+    internal static string Excerpt(SearchHit hit, string? query, bool continuation = false)
+        => Excerpt(hit.Snippet.Body, MatchOffset(hit, query), continuation);
+
+    private static string Excerpt(string body, int match, bool continuation)
+    {
+        int start = match < 0 ? 0 : body.LastIndexOfAny(LineBreaks, match) + 1;
+        while (start < body.Length && char.IsWhiteSpace(body[start])) start++;
+        if (continuation && match < 0)
+        {
+            int next = body.IndexOfAny(LineBreaks, start);
+            if (next >= 0)
+            {
+                while (next < body.Length && char.IsWhiteSpace(body[next])) next++;
+                if (next < body.Length) start = next;
+            }
+        }
+        bool clipped = match - start > 30 ||
+            (match > start && Core.SnippetNaming.DisplayWidth(body[start..match]) > 30);
+        if (clipped)
+        {
+            start = match - 6;
+            if (char.IsLowSurrogate(body[start])) start--;
+        }
+        int end = body.IndexOfAny(LineBreaks, start, Math.Min(240, body.Length - start));
+        if (end < 0) end = Math.Min(body.Length, start + 240);
+        if (end < body.Length && char.IsLowSurrogate(body[end]) && end > start) end--;
+        return (clipped ? "… " : "") + body[start..end].TrimEnd();
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+
+    private static readonly char[] LineBreaks = { '\r', '\n' };
+}
+
+/// <summary>Quick-send badge for an item in the current browse or search results.</summary>
+public sealed class IndexBadgeConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        // Recycled rows have a viewport-relative alternation index. Alt+1..9 always
+        // addresses the first nine items in the current result set.
+        if (values is not [SearchHit hit, IReadOnlyList<SearchHit> hits]) return "";
+        for (int i = 0; i < Math.Min(9, hits.Count); i++)
+        {
+            if (ReferenceEquals(hits[i], hit)) return (i + 1).ToString(culture);
+        }
+        return "";
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
 

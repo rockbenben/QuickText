@@ -91,7 +91,7 @@ public class SnippetEditTests
     }
 
     // An empty code format must round-trip back to null, not "", or a snippet the user set to
-    // plain text would start writing a `codeFormat` field into the library on disk.
+    // plain text would start writing a `CodeFormat` field into the library on disk.
     [Fact]
     public void ApplyTo_writes_empty_code_format_back_as_null()
     {

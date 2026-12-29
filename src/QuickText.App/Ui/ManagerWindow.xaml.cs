@@ -56,6 +56,7 @@ public partial class ManagerWindow : Window
         var loc = LocalizationService.Instance;
         foreach (var key in new[] { "Manager.Output.Default", "Manager.Output.Paste", "Manager.Output.PasteEnter", "Manager.Output.Copy" })
             OutputMode.Items.Add(loc[key]);
+        RefreshGlobalOutput();
         OutputMode.SelectedIndex = 0;
 
         // Point at the Manager's own live _cats, NOT AppState's index — that index is only
@@ -68,25 +69,47 @@ public partial class ManagerWindow : Window
         WrapToggle.IsChecked = AppState.Current.Settings.EditorWrap;
         LineNumberToggle.IsChecked = AppState.Current.Settings.EditorLineNumbers;
         ImageToggle.IsChecked = AppState.Current.Settings.EditorImageExpanded;
-        ApplyWrap();
-        ApplyLineNumbers();
+        Body.WrapText = WrapToggle.IsChecked == true;
+        Body.ShowLineNumbers = LineNumberToggle.IsChecked == true;
         ApplyImageSection();
 
         Closing += OnClosing;
+        _moveTimer.Tick += (_, _) => ClearMoveNotice();
         _filterDebounce.Tick += (_, _) => ApplyFilter();
+        FilterField.SelectionChanged += (_, _) =>
+        {
+            if (_filter.Length > 0 && FilterField.SelectedIndex != _appliedField) ApplyFilter();
+        };
         AppState.Current.DataReloaded += OnDataReloaded;
         Closed += (_, _) =>
         {
             _filterDebounce.Stop();
+            _moveTimer.Stop();
             AppState.Current.DataReloaded -= OnDataReloaded;
         };
+        InitAdvanced();
         LoadFromState();
-        SnippetName.TextChanged += (_, _) => UpdateSaveStatus();
+        LibraryTab.Tag = "active";
+        UpdateSortButtons();
+        UpdateOrganization();
+        SnippetHeading.ToolTip = CompactNew.ToolTip = L("Manager.AddSnippet") + "  ·  Ctrl+N";
+        DuplicateButton.ToolTip = L("Manager.Duplicate") + "  ·  Ctrl+D";
+        SnippetName.TextChanged += (_, _) =>
+        {
+            if (!_fillingEditor) UpdateNameHint();
+            UpdateSaveStatus();
+        };
         Abbr.TextChanged += (_, _) => UpdateSaveStatus();
+        Abbr.IsKeyboardFocusWithinChanged += (_, _) => UpdateAbbrConflictHint(reindex: false);
         Body.EditorTextChanged += (_, _) => UpdateSaveStatus();
         UseVars.Checked += (_, _) => UpdateSaveStatus();
         UseVars.Unchecked += (_, _) => UpdateSaveStatus();
-        OutputMode.SelectionChanged += (_, _) => UpdateSaveStatus();
+        OutputMode.SelectionChanged += (_, _) =>
+        {
+            UpdateEnterWarning();
+            UpdateSaveStatus();
+        };
+        UpdateEnterWarning();
         AddHandler(Button.ClickEvent, new RoutedEventHandler((_, _) => UpdateSaveStatus()), true);
         UpdateSaveStatus();
     }
@@ -119,7 +142,7 @@ public partial class ManagerWindow : Window
         {
             var keep = SelectedSnippet?.Id;
             LoadFromState();
-            if (!string.IsNullOrEmpty(keep)) SelectSnippet(keep);
+            if (!string.IsNullOrEmpty(keep)) SelectSnippetCore(keep, reveal: false);
             return;
         }
 
@@ -164,30 +187,22 @@ public partial class ManagerWindow : Window
         return false;
     }
 
-    private void ApplyWrap() => Body.WrapText = WrapToggle.IsChecked == true;
-
     private void OnWrapToggled(object sender, RoutedEventArgs e)
     {
-        ApplyWrap();
         var state = AppState.Current;
-        if (state.Settings.EditorWrap != (WrapToggle.IsChecked == true))
-        {
-            state.Settings.EditorWrap = WrapToggle.IsChecked == true;
-            state.SettingsStore.Save(state.Settings);
-        }
+        Body.WrapText = WrapToggle.IsChecked == true;
+        if (state.Settings.EditorWrap == Body.WrapText) return;
+        state.Settings.EditorWrap = Body.WrapText;
+        state.SettingsStore.Save(state.Settings);
     }
-
-    private void ApplyLineNumbers() => Body.ShowLineNumbers = LineNumberToggle.IsChecked == true;
 
     private void OnLineNumbersToggled(object sender, RoutedEventArgs e)
     {
-        ApplyLineNumbers();
         var state = AppState.Current;
-        if (state.Settings.EditorLineNumbers != (LineNumberToggle.IsChecked == true))
-        {
-            state.Settings.EditorLineNumbers = LineNumberToggle.IsChecked == true;
-            state.SettingsStore.Save(state.Settings);
-        }
+        Body.ShowLineNumbers = LineNumberToggle.IsChecked == true;
+        if (state.Settings.EditorLineNumbers == Body.ShowLineNumbers) return;
+        state.Settings.EditorLineNumbers = Body.ShowLineNumbers;
+        state.SettingsStore.Save(state.Settings);
     }
 
     /// <summary>Show/hide the image block. A snippet that HAS an image always shows it — the
@@ -195,13 +210,23 @@ public partial class ManagerWindow : Window
     private void ApplyImageSection()
     {
         bool hasImage = _editing?.IsImage == true;
-        bool open = ImageToggle.IsChecked == true || hasImage;
-        ImageSection.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        ImagePeek.Visibility = (!open && hasImage) ? Visibility.Visible : Visibility.Collapsed;
-        // On an image snippet the section is always forced open, so the checkbox has nothing to
-        // do visually — but left clickable it still silently rewrote the persisted default
-        // (EditorImageExpanded) for every OTHER snippet. Disable it while it would be a no-op.
-        ImageToggle.IsEnabled = !hasImage;
+        bool showImage = hasImage && !_showBody;
+        ImageToggle.Visibility = DropHint.Visibility = hasImage ? Visibility.Collapsed : Visibility.Visible;
+        ReplaceLabel.Visibility = RemoveImage.Visibility = SwitchContent.Visibility = hasImage ? Visibility.Visible : Visibility.Collapsed;
+        ImageSection.Visibility = hasImage || ImageToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SwitchLabel.Text = L(showImage ? "Manager.Body" : "Manager.ImageSection");
+        ImageHeader.Visibility = ImageCanvas.Visibility = showImage ? Visibility.Visible : Visibility.Collapsed;
+        BodyHeader.Visibility = Body.Visibility = UseVars.Visibility = showImage ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private bool _showBody;
+
+    private void OnSwitchContent(object sender, RoutedEventArgs e)
+    {
+        _showBody = !_showBody;
+        ApplyImageSection();
+        if (_showBody) Body.FocusEditor();
+        else ImageCanvas.Focus();
     }
 
     private void OnImageSectionToggled(object sender, RoutedEventArgs e)
@@ -221,7 +246,7 @@ public partial class ManagerWindow : Window
     {
         if (_editing is not { } target) return;
         var win = new BodyEditorWindow(SnippetName.Text, Body.Text, UseVars.IsChecked == true,
-                                       Body.CaretIndex, Body.SelectionLength, target.CodeFormat)
+                                       Body.SelectionStart, Body.SelectionLength, target.CodeFormat)
         {
             Owner = this,
         };
@@ -230,7 +255,6 @@ public partial class ManagerWindow : Window
         // The enlarged editor's own wrap checkbox writes straight to AppSettings, so the disk
         // value can have moved out from under this window's checkbox/inline editor — re-sync now.
         WrapToggle.IsChecked = AppState.Current.Settings.EditorWrap;
-        ApplyWrap();
 
         // The selection can move under a modal: the global summon hotkey still fires (it's
         // delivered to a message-only window, not blocked by WPF modality), so the SearchPanel can
@@ -255,8 +279,7 @@ public partial class ManagerWindow : Window
 
         bool changedInWindow = Body.Text != win.ResultText || (target.CodeFormat ?? "") != win.ResultCodeFormat;
         Body.Text = win.ResultText;
-        Body.CaretIndex = win.ResultCaret;
-        Body.SelectionLength = win.ResultSelectionLength;
+        Body.SelectRange(win.ResultCaret, win.ResultSelectionLength);
         if (win.Committed && changedInWindow)
         {
             // Save was chosen in the enlarged editor, and Save means disk everywhere. The code
@@ -285,41 +308,82 @@ public partial class ManagerWindow : Window
     private void OnUseVarsToggled(object sender, RoutedEventArgs e) =>
         Body.UseVariables = UseVars.IsChecked == true;
 
+    private void RefreshGlobalOutput()
+    {
+        var settings = AppState.Current.Settings;
+        var policy = Core.Snippets.OutputPolicy.Resolve("", settings.CopyToClipboardOnly, settings.AutoSend, hasCursor: false);
+        string action = L(policy.CopyOnly ? "Manager.Output.Copy" : policy.AutoSend ? "Manager.Output.PasteEnter" : "Manager.Output.Paste");
+        string label = $"{L("Manager.Output.Default")} · {action}";
+        if (Equals(OutputMode.Items[0], label)) return;
+        int selected = OutputMode.SelectedIndex;
+        OutputMode.Items[0] = label;
+        OutputMode.SelectedIndex = selected;
+        UpdateEnterWarning();
+    }
+
+    private void UpdateEnterWarning()
+    {
+        var settings = AppState.Current.Settings;
+        int index = OutputMode.SelectedIndex;
+        if (index < 0) return;
+        var policy = Core.Snippets.OutputPolicy.Resolve(OutputModes[index], settings.CopyToClipboardOnly, settings.AutoSend, hasCursor: false);
+        EnterWarning.Visibility = policy.AutoSend ? Visibility.Visible : Visibility.Collapsed;
+        EnterWarning.Text = policy.AutoSend ? L(index == 0 ? "Settings.EnterHint" : "Manager.EnterHint") : "";
+        System.Windows.Automation.AutomationProperties.SetHelpText(OutputMode,
+            policy.AutoSend ? EnterWarning.Text : L("Manager.OutputModeHint"));
+    }
+
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
+        RefreshShortcuts();
+        if (SortMode is SnippetSort.UseCount or SnippetSort.LastUsed || _categoryFilter != default) QueueSortedRefresh();
+        RefreshGlobalOutput();
         // Reflect a prefix change made in Settings while this window stayed open.
         AbbrPrefixText.Text = AppState.Current.Settings.AbbrPrefix;
+        UpdateAbbrConflictHint();
         // A reload that arrived while a modal dialog was open is reconciled after that dialog's
         // caller has finished handling its result.
         if (IsStale && !HasOpenOwnedWindow()) QueuePendingReload();
         // A filter tick deferred while a modal was open is applied now, after its selection can no
         // longer change behind the dialog.
-        if (_filterRefreshPending && !HasOpenOwnedWindow())
-        {
-            _filterRefreshPending = false;
-            RefreshSnippets(SelectedSnippet);
-        }
+        if (_filterRefreshPending && !HasOpenOwnedWindow()) ApplyFilter();
     }
 
-    private void Load() => ApplyModel(AppState.Current.Store.LoadAll());
+    private void ReloadAndPublish()
+    {
+        var state = AppState.Current;
+        ApplyModel(state.Store.LoadAll());
+        state.ApplyCategories(_cats);
+        _loadedVersion = state.DataVersion;
+    }
 
     /// <summary>Refresh from the snapshot AppState just loaded, without another disk read.</summary>
     private void LoadFromState() =>
-        ApplyModel(AppState.Current.SnapshotCategories().ToList());
+        ApplyModel(AppState.Current.SnapshotCategories());
 
     private void ApplyModel(List<Category> cats)
     {
+        // Move targets belong to the old model if a library reload arrives during a popup.
+        CategoryQuery.Clear();
+        if (_categoryMenu != null) _categoryMenu.IsOpen = false;
+        Snippets.ContextMenu!.IsOpen = false;
+        if (_conflictMenu != null) _conflictMenu.IsOpen = false;
+        if (_destinationMenu != null) _destinationMenu.IsOpen = false;
         CleanupCreatedImages();
         _imageStore = AppState.Current.Store;
         var keepId = SelectedSnippet?.Id;
         _cats = cats;
+        _folded.Clear();
         _editing = null;
         _editingCategory = null;
         _baseline = null;
         _dirty.Clear();
         _uncommittedSnippets.Clear();
+        RefreshShortcuts();
         _deleted.Clear();
+        ClearMoveUndo();
+        UpdateDeletionBar();
         _staleNoticeShown = false;
         Categories.ItemsSource = null;
         Categories.ItemsSource = _cats;
@@ -330,7 +394,8 @@ public partial class ManagerWindow : Window
         // A reload can change which snippet names exist (add/rename/delete/category
         // add-or-delete all route through here) — clear any now-stale nested-reference marks.
         Body.Rescan();
-        if (!string.IsNullOrEmpty(keepId)) SelectSnippet(keepId);
+        if (!string.IsNullOrEmpty(keepId)) SelectSnippetCore(keepId, reveal: false);
+        UpdateAbbrConflictHint();
         _loadedVersion = AppState.Current.DataVersion;
     }
 
@@ -340,17 +405,31 @@ public partial class ManagerWindow : Window
     /// <summary>Focus the name box ready to type (used after creating from the panel/tray).</summary>
     public void FocusNameField()
     {
+        if (_shortcutTab != null) ShowLibraryTab(LibraryTab);
+        CloseAdvanced();
+        if (SelectionReview.IsVisible) SetReview(false);
+        EditorScroll.ScrollToTop();
         SnippetName.Focus();
         SnippetName.SelectAll();
     }
 
     /// <summary>Navigate to the snippet with the given id (e.g. after "new from clipboard" or
     /// "edit" from the search panel).</summary>
-    public void SelectSnippet(string id)
+    public void SelectSnippet(string id) => SelectSnippetCore(id, reveal: true);
+
+    private void SelectSnippetCore(string id, bool reveal)
     {
+        CloseAdvanced();
+        if (_shortcutTab != null) ShowLibraryTab(LibraryTab);
         foreach (var c in _cats)
         {
             if (c.Snippets.FirstOrDefault(x => x.Id == id) is not { } sn) continue;
+            if (reveal && (!MatchesKeyword(sn) || !MatchesCriteria(sn, _categoryFilter, DateTimeOffset.Now)))
+            {
+                RevealThroughFilters(sn);
+                ApplyFilter();
+            }
+            if (!reveal && !FilteredSnippets(c).Contains(sn)) return;
             Categories.SelectedItem = c;      // triggers RefreshSnippets
             Snippets.SelectedItem = sn;
             Snippets.ScrollIntoView(sn);
@@ -361,7 +440,11 @@ public partial class ManagerWindow : Window
             // in both the freshly-created-window case and the already-open one (the caller may be
             // re-targeting an already-visible Manager at a different snippet).
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,
-                new Action(() => Body.FocusEditor()));
+                new Action(() =>
+                {
+                    if (ImageCanvas.IsVisible) ViewImage.Focus();
+                    else Body.FocusEditor();
+                }));
             return;
         }
     }
@@ -391,9 +474,13 @@ public partial class ManagerWindow : Window
         c.Snippets.Add(sn);
         _uncommittedSnippets.Add(sn.Id);
         _dirty.Add(c);
-        if (FilterBox.Text.Length > 0) FilterBox.Text = "";   // a filter would hide the new row
+        FilterBox.Clear();
+        RevealThroughFilters(sn);
+        CategoryQuery.Clear();
         SelectCategoryByName(c.Name);
-        RefreshSnippets(sn);                                  // land on (and reveal) the new snippet
+        RefreshSnippets(sn);
+        Snippets.ScrollIntoView(sn);
+        Categories.Items.Refresh();
         Body.Rescan();   // the new name may resolve a nested reference elsewhere
         FocusNameField();
     }
@@ -446,6 +533,7 @@ public partial class ManagerWindow : Window
             {
                 Snippets.ItemsSource = FilteredSnippets(c);
                 if (selected != null) Snippets.SelectedItem = selected;
+                UpdateFilterStatus();
             }
             finally { _revertingSelection = false; }
         }
@@ -459,28 +547,51 @@ public partial class ManagerWindow : Window
         OutputModes[Math.Max(0, OutputMode.SelectedIndex)], _editing?.CodeFormat, _editing?.ImagePath);
 
     /// <summary>Snapshot the loaded snippet as the new "unchanged" state.</summary>
-    private void ResetBaseline()
+    private void ResetBaseline(bool fillEditor = false)
     {
         _baseline = _editing == null ? null : SnippetEdit.From(_editing);
         _baselineUpdatedAt = _editing?.UpdatedAt ?? default;
-        UpdateSaveStatus();
+        if (fillEditor) FillEditor(_baseline);
+        else UpdateSaveStatus();
+        UpdateNameHint();
     }
 
     private void UpdateSaveStatus()
     {
-        bool dirty = EditorIsDirty() || _dirty.Count > 0;
+        if (_fillingEditor) return;
+        var edit = _editing == null ? null : CurrentEdit();
+        bool dirty = EditorIsDirty(edit) || _dirty.Count > 0;
+        EditorTitle.Text = edit == null ? "—" : string.IsNullOrWhiteSpace(edit.Name) ? L("Manager.NewSnippetName") : edit.Name;
         UnsavedHint.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
-        // A success animation must stop as soon as a new edit makes it out of date.
-        if (dirty)
-        {
-            SavedHint.BeginAnimation(OpacityProperty, null);
-            SavedHint.Opacity = 0;
-            SavedHint.Visibility = Visibility.Collapsed;
-        }
+        ChangedFields.Text = dirty && edit != null && _baseline != null ? DescribeChanges(_baseline, edit) : "";
+        UsageStat.Visibility = dirty || _editing == null || _uncommittedSnippets.Contains(_editing.Id)
+            ? Visibility.Collapsed : Visibility.Visible;
+        if (dirty) ClearSavedHint();
     }
 
-    private bool EditorIsDirty() =>
-        _editing != null && _baseline != null && (CurrentEdit() != _baseline ||
+    private string DescribeChanges(SnippetEdit before, SnippetEdit after)
+    {
+        var fields = new List<string>();
+        if (before.Name != after.Name) fields.Add(L("Manager.Name"));
+        if (before.Abbr != after.Abbr) fields.Add(L("Manager.Abbr"));
+        if (before.Body != after.Body) fields.Add(L("Manager.Body"));
+        if (before.UseVariables != after.UseVariables) fields.Add(L("Manager.Variables"));
+        if (before.OutputMode != after.OutputMode) fields.Add(L("Manager.OutputMode"));
+        if (before.CodeFormat != after.CodeFormat) fields.Add(L("Manager.CodeFormat"));
+        if (before.ImagePath != after.ImagePath) fields.Add(L("Manager.ImageSection"));
+        return string.Join(" · ", fields);
+    }
+
+    private void ClearSavedHint()
+    {
+        if (SavedHint.Visibility == Visibility.Collapsed) return;
+        SavedHint.BeginAnimation(OpacityProperty, null);
+        SavedHint.Opacity = 0;
+        SavedHint.Visibility = Visibility.Collapsed;
+    }
+
+    private bool EditorIsDirty(SnippetEdit? edit = null) =>
+        _editing != null && _baseline != null && ((edit ?? CurrentEdit()) != _baseline ||
             (_uncommittedSnippets.Contains(_editing.Id) && !_editing.IsBlankDraft(L("Manager.NewSnippetName"))));
 
     // Flush the editor fields back into the snippet currently loaded, so switching
@@ -488,15 +599,12 @@ public partial class ManagerWindow : Window
     private void CommitEditor()
     {
         if (_editing == null) return;
-        bool useVars = UseVars.IsChecked == true;
-        string outputMode = OutputModes[Math.Max(0, OutputMode.SelectedIndex)];
-        if (CurrentEdit() != SnippetEdit.From(_editing) || EditorIsDirty())
+        // Preserve untouched imported values, but match the preview when pasting a new abbreviation.
+        if (Abbr.Text != _baseline?.Abbr) Abbr.Text = Abbr.Text.Trim();
+        var edit = CurrentEdit();
+        if (edit != SnippetEdit.From(_editing) || EditorIsDirty(edit))
         {
-            _editing.Name = SnippetName.Text;
-            _editing.Abbr = Abbr.Text;
-            _editing.Body = Body.Text;
-            _editing.UseVariables = useVars;
-            _editing.OutputMode = outputMode;
+            edit.ApplyTo(_editing);
             _editing.UpdatedAt = DateTimeOffset.UtcNow;
             if (_editingCategory != null) _dirty.Add(_editingCategory);
         }
@@ -514,6 +622,7 @@ public partial class ManagerWindow : Window
         ResetBaseline();
         // A rename changes the list label and can create or break a {片段:名称} reference.
         Snippets.Items.Refresh();
+        if (SortMode == SnippetSort.Modified || _categoryFilter != default) QueueSortedRefresh();
         Body.Rescan();
         return ok;
     }
@@ -536,7 +645,11 @@ public partial class ManagerWindow : Window
             return EnsureFreshForWrite();
         }
 
-        bool? choice = AppDialog.ConfirmSaveDiscard(this, L("App.Name"), L("Manager.UnsavedConfirm"),
+        // The list may already highlight the destination. Identify the draft from the
+        // loaded editor rather than the new selection.
+        string context = $"{_editingCategory?.Name} / {EditorTitle.Text}";
+        if (ChangedFields.Text.Length > 0) context += "\n" + ChangedFields.Text;
+        bool? choice = AppDialog.ConfirmSaveDiscard(this, L("App.Name"), context + "\n\n" + L("Manager.UnsavedConfirm"),
             L("Manager.Save"), L("Manager.DontSave"), L("Dialog.Cancel"));
         if (choice == null) return false;
 
@@ -554,6 +667,7 @@ public partial class ManagerWindow : Window
         {
             var category = _editingCategory;
             category?.Snippets.Remove(_editing);
+            RefreshShortcuts();
             if (category != null) ReleaseUnchangedCategory(category);
             _editing = null;
             _editingCategory = null;
@@ -567,15 +681,7 @@ public partial class ManagerWindow : Window
         }
         if (_editingCategory != null) ReleaseUnchangedCategory(_editingCategory);
         CleanupCreatedImages(preserveDrafts: true);
-        UpdateSnippetImage();
-        SnippetName.Text = b.Name;
-        Abbr.Text = b.Abbr;
-        Body.Text = b.Body;
-        UseVars.IsChecked = b.UseVariables;
-        Body.UseVariables = b.UseVariables;
-        int mode = Array.IndexOf(OutputModes, b.OutputMode);
-        OutputMode.SelectedIndex = mode < 0 ? 0 : mode;
-        UpdateAbbrConflictHint();
+        FillEditor(b);
     }
 
     private void ReleaseUnchangedCategory(Category category)
@@ -640,19 +746,12 @@ public partial class ManagerWindow : Window
         _saveFailureKey = "Manager.SaveFailed";
         try
         {
-            AppState.Current.MarkSelfWrite();
             var previousImages = AppState.Current.Categories.Where(x => x.Name == c.Name)
                 .SelectMany(x => x.Snippets).Where(s => s.IsImage).Select(s => s.ImagePath).ToList();
-            AppState.Current.Store.SaveCategory(c);
+            AppState.Current.SaveCategory(c);
             _dirty.Remove(c);
             foreach (var snippet in c.Snippets) _uncommittedSnippets.Remove(snippet.Id);
-            // Publish only this successful write. Other categories may still contain drafts or
-            // have failed to save; publishing the whole editor would expose unpersisted content.
-            var saved = AppState.Current.SnapshotCategories().ToList();
-            int index = saved.FindIndex(x => x.Name == c.Name);
-            if (index < 0) saved.Add(c);
-            else saved[index] = c;
-            AppState.Current.ApplyCategories(saved);
+            RefreshShortcuts();
             _loadedVersion = AppState.Current.DataVersion;
             foreach (var image in previousImages.Except(c.Snippets.Select(s => s.ImagePath), StringComparer.OrdinalIgnoreCase))
                 AppState.Current.Store.DeleteUnreferencedImage(image);
@@ -690,27 +789,35 @@ public partial class ManagerWindow : Window
     private bool _filterRefreshPending;
     private readonly DispatcherTimer _filterDebounce = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
+    public static readonly DependencyProperty NameQueryProperty =
+        DependencyProperty.Register(nameof(NameQuery), typeof(string), typeof(ManagerWindow), new PropertyMetadata(""));
+    public static readonly DependencyProperty BodyQueryProperty =
+        DependencyProperty.Register(nameof(BodyQuery), typeof(string), typeof(ManagerWindow), new PropertyMetadata(""));
+    public string NameQuery => (string)GetValue(NameQueryProperty);
+    public string BodyQuery => (string)GetValue(BodyQueryProperty);
+
     private void OnClearFilter(object sender, RoutedEventArgs e)
     {
-        var selected = Snippets.SelectedItems.Cast<Snippet>().ToArray();
         FilterBox.Clear();
         FilterBox.Focus();
-        _filterDebounce.Stop();
-        // Clearing only broadens the list. Keep the editor's draft while ItemsSource resets
-        // selection, instead of treating that transient reset as leaving the snippet.
-        if (_editing != null && ReferenceEquals(_editingCategory, SelectedCategory))
+        ApplyFilter();
+    }
+
+    private void OnFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && FilterBox.Text.Length > 0 && Keyboard.Modifiers == ModifierKeys.None)
         {
-            _revertingSelection = true;
-            try
-            {
-                RefreshSnippets(_editing);
-                foreach (var snippet in selected)
-                    if (!Snippets.SelectedItems.Contains(snippet)) Snippets.SelectedItems.Add(snippet);
-                Snippets.ScrollIntoView(_editing);
-            }
-            finally { _revertingSelection = false; }
+            OnClearFilter(sender, e);
+            e.Handled = true;
         }
-        else ApplyFilter();
+    }
+
+    private void OnSelectResults(object sender, RoutedEventArgs e)
+    {
+        if (_filterDebounce.IsEnabled) ApplyFilter();
+        if (_filterRefreshPending || Snippets.Items.Count == 0) return;
+        if (Snippets.SelectedItems.Count == Snippets.Items.Count) KeepOnlyPrimary();
+        else Snippets.SelectAll();
     }
 
     private void OnFilterChanged(object s, TextChangedEventArgs e)
@@ -720,6 +827,7 @@ public partial class ManagerWindow : Window
         _filter = FilterBox.Text.Trim();
         _filterDebounce.Stop();
         _filterDebounce.Start();
+        UpdateOrganization();
     }
 
     private void ApplyFilter()
@@ -729,31 +837,100 @@ public partial class ManagerWindow : Window
         // move the selection behind the modal (and can stack a second unsaved-changes prompt).
         if (HasOpenOwnedWindow()) { _filterRefreshPending = true; return; }
         _filterRefreshPending = false;
-        RefreshSnippets(SelectedSnippet);
+        if (SelectedCategory is not { } category) { UpdateFilterStatus(); return; }
+        var items = FilteredSnippets(category);
+        var selected = SelectedSnippets().ToHashSet();
+        if (_editing != null && items.Contains(_editing))
+        {
+            // ItemsSource briefly removes every selection. Avoid leaving a matching draft,
+            // and never carry hidden rows into a batch operation.
+            _revertingSelection = true;
+            try
+            {
+                Snippets.ItemsSource = items;
+                Snippets.SelectedItem = _editing;
+                foreach (var item in items)
+                    if (item != _editing && selected.Contains(item)) Snippets.SelectedItems.Add(item);
+                Snippets.ScrollIntoView(_editing);
+            }
+            finally { _revertingSelection = false; }
+        }
+        else
+        {
+            bool wasDirty = EditorIsDirty();
+            if (!TryLeaveEditor())
+            {
+                _categoryFilter = _appliedCriteria;
+                // Favorites and usage can change independently of the editor.
+                // If Cancel keeps a draft, leave that row visible.
+                bool changed = _editing != null && !MatchesCriteria(_editing, _categoryFilter, DateTimeOffset.Now);
+                if (changed) _categoryFilter = _appliedCriteria = default;
+                UpdateFilterStrip();
+                FilterBox.Text = _appliedFilter;
+                _filterDebounce.Stop();
+                FilterField.SelectedIndex = _appliedField;
+                if (changed && _editing != null && MatchesKeyword(_editing)) ApplyFilter();
+                UpdateOrganization();
+                return;
+            }
+            // Saving or discarding can change which rows match.
+            if (wasDirty) items = FilteredSnippets(category);
+            Snippets.ItemsSource = items;
+            // Filtering out the editor row should not replace a surviving selection
+            // with an unrelated first match.
+            foreach (var item in items)
+                if (selected.Contains(item)) Snippets.SelectedItems.Add(item);
+            if (items.Count > 0 && Snippets.SelectedItems.Count == 0) Snippets.SelectedIndex = 0;
+        }
+        UpdateFilterStatus();
     }
 
-    private List<Snippet> FilteredSnippets(Category c) =>
-        string.IsNullOrEmpty(_filter)
-            ? c.Snippets.ToList()
-            : c.Snippets.Where(x =>
-                    x.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)
-                    || x.Abbr.Contains(_filter, StringComparison.OrdinalIgnoreCase)
-                    || x.Body.Contains(_filter, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+    private enum SearchField { All, Name, Body, Abbr }
+
+    private string _appliedFilter = "";
+    private int _appliedField;
+
+    private void UpdateFilterStatus()
+    {
+        _appliedCriteria = _categoryFilter;
+        _appliedFilter = _filter;
+        _appliedField = FilterField.SelectedIndex;
+        var field = (SearchField)_appliedField;
+        SetValue(NameQueryProperty, field is SearchField.All or SearchField.Name ? _filter : "");
+        SetValue(BodyQueryProperty, field is SearchField.All or SearchField.Body ? _filter : "");
+        int count = Snippets.Items.Count;
+        ResultCount.Text = !HasFilter ? count.ToString() : $"{count}/{SelectedCategory?.Snippets.Count ?? 0}";
+        ResultCount.ToolTip = string.Format(L("Search.Count.Hits"), count);
+        NoMatches.Visibility = count == 0 && HasFilter ? Visibility.Visible : Visibility.Collapsed;
+        NoMatches.Text = _categoryFilter != default ? L("Manager.FilterMiss") : string.Format(L("Search.NoMatch"), _filter);
+        NoMatches.ToolTip = NoMatches.Text;
+        UpdateOrganization();
+    }
+
+    private List<Snippet> FilteredSnippets(Category c)
+    {
+        if (!HasFilter) return SortRows(c.Snippets, sn => sn).ToList();
+        var now = DateTimeOffset.Now;
+        var matches = c.Snippets.Where(sn => MatchesCriteria(sn, _categoryFilter, now) && MatchesKeyword(sn));
+        return SortRows(matches, sn => sn).ToList();
+    }
 
     /// <summary>Re-apply the filter; keep <paramref name="select"/> selected when it still matches, else select the first row.</summary>
     private void RefreshSnippets(Snippet? select = null)
     {
-        if (SelectedCategory is not { } c) { Snippets.ItemsSource = null; return; }
+        _filterDebounce.Stop();
+        if (SelectedCategory is not { } c) { Snippets.ItemsSource = null; UpdateFilterStatus(); return; }
         var items = FilteredSnippets(c);
         Snippets.ItemsSource = items;
         if (select != null && items.Contains(select)) Snippets.SelectedItem = select;
         else if (items.Count > 0) Snippets.SelectedIndex = 0;
+        UpdateFilterStatus();
         UpdateSaveStatus();
     }
 
     private void OnCategorySelected(object s, SelectionChangedEventArgs e)
     {
+        UpdateOrganization();
         if (_revertingSelection) return;
         if (!TryLeaveEditor())
         {
@@ -762,89 +939,82 @@ public partial class ManagerWindow : Window
             finally { _revertingSelection = false; }
             return;
         }
+        CategoryQuery.Clear();
         RefreshSnippets();
     }
 
     private void OnSnippetSelected(object s, SelectionChangedEventArgs e)
     {
-        if (_revertingSelection) return;
+        UpdateOrganization();
+        if (_revertingSelection || (_editing != null && SelectedSnippet == _editing)) return;
+        var previousDraft = _editing;
         if (!TryLeaveEditor())
         {
             // Cancelled: SelectionChanged already moved the selection, so put it back. The
             // re-entrancy flag stops that assignment prompting a second time.
             _revertingSelection = true;
-            try { Snippets.SelectedItem = _editing; }
+            try
+            {
+                var previous = Snippets.SelectedItems.Cast<Snippet>().Except(e.AddedItems.Cast<Snippet>())
+                    .Concat(e.RemovedItems.Cast<Snippet>()).ToArray();
+                Snippets.SelectedItem = _editing;
+                foreach (var sn in previous)
+                    if (Snippets.Items.Contains(sn) && !Snippets.SelectedItems.Contains(sn)) Snippets.SelectedItems.Add(sn);
+            }
             finally { _revertingSelection = false; }
             return;
         }
 
-        if (SelectedSnippet is { } sn)
+        // The filtered list is a snapshot. Discarding a new draft removed it
+        // from its category, so rebuild the rows before another action can pick it.
+        if (previousDraft != null && _editing == null && SelectedCategory is { } category
+            && Snippets.Items.Contains(previousDraft) && !category.Snippets.Contains(previousDraft))
         {
-            _editing = sn;
-            _editingCategory = SelectedCategory;
-            SnippetName.Text = sn.Name; Abbr.Text = sn.Abbr; Body.Text = sn.Body;
-            UseVars.IsChecked = sn.UseVariables;
-            Body.UseVariables = sn.UseVariables;
-            int mode = Array.IndexOf(OutputModes, sn.OutputMode ?? "");
-            OutputMode.SelectedIndex = mode < 0 ? 0 : mode;
-            UpdateAbbrConflictHint();
-            UpdateUsageStat(sn.Id);
-            UpdateSnippetImage();
-            EditorPane.IsEnabled = true;
+            _revertingSelection = true;
+            try { RefreshSnippets(SelectedSnippet); }
+            finally { _revertingSelection = false; }
+            Categories.Items.Refresh();
         }
-        else { _editing = null; _editingCategory = null; ClearEditor(); }
-
-        ResetBaseline();   // whatever we just loaded (or cleared) is the new "unchanged" state
+        ClearMoveNotice();
+        _editing = SelectedSnippet;
+        _editingCategory = _editing == null ? null : SelectedCategory;
+        if (_quickItem != null && _editing != _quickItem) SetResultView(ResultView.Closed);
+        ResetBaseline(fillEditor: true);
     }
 
-    private void ClearEditor()
+    private bool _fillingEditor;
+
+    private void FillEditor(SnippetEdit? edit)
     {
-        SnippetName.Text = Abbr.Text = Body.Text = "";
-        UseVars.IsChecked = false;
-        Body.UseVariables = false;
-        SnippetImagePeek.Source = null;
-        OutputMode.SelectedIndex = 0;
-        AbbrConflict.Visibility = Visibility.Collapsed;
-        UsageStat.Text = "";
-        SnippetImage.Source = null;
-        // _editing is already null by every call site, so this collapses the (now dead) image
-        // section instead of leaving it expanded over a form with no snippet behind it.
-        ApplyImageSection();
-        // Nothing selected — gray the editor out so typing can't silently vanish (there's no
-        // snippet behind these fields until one is added/selected).
-        EditorPane.IsEnabled = false;
+        // WPF raises change events synchronously. Only compare the complete form and scan
+        // the library once, including when two consecutive snippets share an abbreviation.
+        _fillingEditor = true;
+        try
+        {
+            SnippetName.Text = edit?.Name ?? "";
+            Abbr.Text = edit?.Abbr ?? "";
+            Body.Text = edit?.Body ?? "";
+            UseVars.IsChecked = edit?.UseVariables == true;
+            OutputMode.SelectedIndex = Math.Max(0, Array.IndexOf(OutputModes, edit?.OutputMode));
+            UpdateSnippetImage();
+        }
+        finally { _fillingEditor = false; }
+        ClearSavedHint();
+        EditorScroll.ScrollToTop();
+        EditorPane.IsEnabled = edit != null;
+        UpdateStats();
+        UpdateAbbrConflictHint();
+        UpdateSaveStatus();
     }
 
     /// <summary>Demystify frecency: show how often (and when) the selected snippet was sent.</summary>
-    private void UpdateUsageStat(string id)
+    private string UsageText(string id)
     {
-        var usage = AppState.Current.Usage;
-        int count = usage.CountOf(id);
-        if (count == 0) { UsageStat.Text = L("Manager.NeverUsed"); return; }
-        var last = usage.LastUsedOf(id);
-        UsageStat.Text = string.Format(L("Manager.UsageStat"), count,
+        int count = UseCount(id);
+        if (count == 0) return L("Manager.NeverUsed");
+        var last = LastUsed(id);
+        return string.Format(L("Manager.UsageStat"), count,
             last?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—");
-    }
-
-    private void OnAbbrChanged(object sender, TextChangedEventArgs e) => UpdateAbbrConflictHint();
-
-    /// <summary>
-    /// Duplicate abbreviations collide silently in the matcher (last rebuilt wins), so
-    /// surface the conflict right where the user is typing it. Case-insensitive, matching
-    /// the matcher's comparer.
-    /// </summary>
-    private void UpdateAbbrConflictHint()
-    {
-        var abbr = Abbr.Text.Trim();
-        string? other = null;
-        if (abbr.Length > 0 && _editing != null)
-            other = _cats.SelectMany(c => c.Snippets)
-                .FirstOrDefault(s => s.Id != _editing.Id
-                    && string.Equals(s.Abbr, abbr, StringComparison.OrdinalIgnoreCase))
-                ?.Name;
-        AbbrConflict.Text = other == null ? ""
-            : string.Format(LocalizationService.Instance["Manager.AbbrConflict"], other);
-        AbbrConflict.Visibility = other == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ---------- image snippets ----------
@@ -854,61 +1024,120 @@ public partial class ManagerWindow : Window
     // thread froze the window on a simple click. ImageLoader.Load Freezes the bitmap, so it's
     // safe to build on the background thread and assign on the UI thread.
     private int _imageLoadGen;   // UI-thread only: newest image load wins
-    private void UpdateSnippetImage()
+    private async void UpdateSnippetImage()
     {
         UpdateSaveStatus();
-        // Bump first so any in-flight load (remove/replace/re-select all call this) is superseded
-        // — keying only on the snippet identity let a slow load of a just-removed/replaced image
-        // reappear over the correct state.
         int gen = ++_imageLoadGen;
-        SnippetImage.Source = null;
-        SnippetImagePeek.Source = null;
-        // Collapse state keys off _editing.IsImage, not off the (still-loading) bitmap, so the
-        // section opens for an image snippet immediately rather than after the load lands.
+        _showBody = false;
         ApplyImageSection();
+        SnippetImage.ImageSource = null;
+        ImageStatus.Text = "…";
+        ViewImage.IsEnabled = ImageCanvas.IsEnabled = false;
         if (_editing is not { IsImage: true } s) return;
-        var rel = s.ImagePath;
-        // The 72-DIP box leaves 64 DIPs for the image; at Windows' 500% maximum scale that is
-        // 320 physical px. Reuse the row's decode width so both surfaces share one cache entry.
-        System.Threading.Tasks.Task.Run(() =>
-        {
-            var img = ImageLoader.Load(rel, 320);
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                // Both surfaces are filled HERE, once the bitmap exists — assigning the peek
-                // synchronously below would only ever copy the null set above.
-                if (gen == _imageLoadGen) { SnippetImage.Source = img; SnippetImagePeek.Source = img; }
-            }));
-        });
+        var image = await ImageLoader.LoadAsync(s.ImagePath, 960);
+        if (gen != _imageLoadGen) return;
+        SnippetImage.ImageSource = image;
+        ImageStatus.Text = image == null ? L("Image.Error") : "";
+        ViewImage.IsEnabled = ImageCanvas.IsEnabled = image != null;
     }
+
+    private async void OnViewImage(object sender, RoutedEventArgs e)
+    {
+        if (_editing is not { IsImage: true } snippet) return;
+        int gen = _imageLoadGen;
+        ViewImage.IsEnabled = ImageCanvas.IsEnabled = false;
+        var image = await ImageLoader.LoadAsync(snippet.ImagePath);
+        if (gen != _imageLoadGen || !IsVisible) return;
+        ViewImage.IsEnabled = ImageCanvas.IsEnabled = true;
+        if (image == null) { ImageError(); return; }
+        new ImageViewer(image) { Owner = this }.ShowDialog();
+    }
+
+    private void ImageError() => AppDialog.Alert(this, L("Manager.ImageSection"), L("Image.Error"));
 
     private void OnImageFromClipboard(object sender, RoutedEventArgs e)
     {
         if (_editing == null) return;
-        // Clipboard access throws (CLIPBRD_E_CANT_OPEN) when another process holds it open —
-        // a clipboard manager, RDP, Office. Retry a few times, then give up quietly rather
-        // than crashing the window.
         BitmapSource? img = null;
         for (int i = 0; i < 5 && img == null; i++)
         {
-            try { if (Clipboard.ContainsImage()) img = Clipboard.GetImage(); else return; }
-            catch { System.Threading.Thread.Sleep(30); }
+            try { img = Clipboard.GetImage(); break; }
+            catch (System.Runtime.InteropServices.COMException) { System.Threading.Thread.Sleep(30); }
+            catch { ImageError(); return; }
         }
-        if (img != null) SetImage(EncodePng(img), ".png");
+        if (img == null)
+        {
+            AppDialog.Alert(this, L("Manager.ImageSection"), L("Image.NoClipboard"));
+            return;
+        }
+        try { SetImage(EncodePng(img), ".png"); }
+        catch { ImageError(); }
     }
 
-    private void OnImageFromFile(object sender, RoutedEventArgs e)
+    private async void OnImageFromFile(object sender, RoutedEventArgs e)
     {
         if (_editing == null) return;
         var dlg = new Microsoft.Win32.OpenFileDialog
-        { Filter = "Image (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp" };
-        if (dlg.ShowDialog() != true) return;
+        { Filter = L("Manager.ImageSection") + "|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp" };
+        if (dlg.ShowDialog(this) == true) await ImportImageAsync(dlg.FileName);
+    }
+
+    private static bool IsImageFile(string file) =>
+        Path.GetExtension(file).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp";
+
+    private static string? DroppedImage(DragEventArgs e) =>
+        e.AllowedEffects.HasFlag(DragDropEffects.Copy) &&
+        e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && IsImageFile(files[0])
+            ? files[0] : null;
+
+    private void OnImageDragOver(object sender, DragEventArgs e)
+    {
+        if (_dragSource != null)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = DroppedImage(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnImageDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Handled = true;
+        var file = DroppedImage(e);
+        e.Effects = file == null ? DragDropEffects.None : DragDropEffects.Copy;
+        if (file != null) await ImportImageAsync(file);
+        else ImageError();
+    }
+
+    private int _importGen;
+
+    internal async Task ImportImageAsync(string file)
+    {
+        if (!IsImageFile(file)) { ImageError(); return; }
+        int load = _imageLoadGen, request = ++_importGen;
+        bool Current() => load == _imageLoadGen && request == _importGen && IsVisible;
         try
         {
-            var ext = Path.GetExtension(dlg.FileName);
-            SetImage(File.ReadAllBytes(dlg.FileName), string.IsNullOrEmpty(ext) ? ".png" : ext);
+            var data = await Task.Run(() =>
+            {
+                byte[] bytes = File.ReadAllBytes(file);
+                // Verify decodability before replacing a working draft, including optional WIC codecs.
+                using var stream = new MemoryStream(bytes);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = stream;
+                bitmap.DecodePixelWidth = 96;
+                bitmap.EndInit();
+                return bytes;
+            });
+            if (Current()) SetImage(data, Path.GetExtension(file));
         }
-        catch { }
+        catch { if (Current()) ImageError(); }
     }
 
     private void OnImageRemove(object sender, RoutedEventArgs e)
@@ -955,13 +1184,16 @@ public partial class ManagerWindow : Window
 
     private void OnCategoryColor(object sender, RoutedEventArgs e)
     {
-        if (SelectedCategory is not Category c || sender is not Button b) return;
+        if (SelectedCategory is not Category c || sender is not MenuItem b) return;
         if (!TryLeaveEditor()) return;
         if (!EnsureFreshForWrite()) return;
         var prevColor = c.Color;
         c.Color = (b.Tag as string) ?? "";
-        AppState.Current.MarkSelfWrite();
-        try { AppState.Current.Store.SaveCategory(c); }
+        try
+        {
+            AppState.Current.SaveCategory(c);
+            _loadedVersion = AppState.Current.DataVersion;
+        }
         catch { c.Color = prevColor; AlertSaveFailed(); }   // write didn't happen — revert to match disk
         Categories.Items.Refresh();
     }
@@ -970,15 +1202,12 @@ public partial class ManagerWindow : Window
     {
         if (!TryLeaveEditor()) return;
         if (!EnsureFreshForWrite()) return;
-        var name = AppDialog.Prompt(this, L("Manager.NewCategory"), L("Manager.CategoryName"), UniqueCategoryName());
-        if (string.IsNullOrWhiteSpace(name)) return;
-        if (_cats.Any(x => x.Name == name))
-        {
-            AppDialog.Alert(this, L("App.Name"), L("Manager.DuplicateCategory"));
-            return;
-        }
+        var name = PromptCategoryName();
+        if (name == null || !EnsureFreshForWrite()) return;
         if (!PersistDirty()) { AlertSaveFailed(); return; }
-        if (FilterBox.Text.Length > 0) FilterBox.Text = "";   // a stale filter would hide the starter snippet
+        FilterBox.Clear();
+        _categoryFilter = default;
+        UpdateFilterStrip();
         // Seed the new category with one starter snippet, so the (always-visible) editor is
         // bound to a real item from the start — otherwise anything typed into the fields of a
         // brand-new, empty category would be silently discarded on save.
@@ -991,16 +1220,30 @@ public partial class ManagerWindow : Window
         // it up would need transactional writes, which this file store doesn't do.)
         try { AppState.Current.Store.SaveCategory(cat); }
         catch { AlertSaveFailed(); return; }
-        Load();                                    // one disk read: picks up the new category + index order
-        AppState.Current.ApplyCategories(_cats);   // rebuild indexes from it (was a second full read)
-        _loadedVersion = AppState.Current.DataVersion;
+        ReloadAndPublish();
         SelectCategoryByName(name);                // its lone snippet auto-selects (RefreshSnippets picks row 0)
         FocusNameField();                          // ready to rename the starter snippet
     }
 
     private void SelectCategoryByName(string name)
     {
-        if (_cats.FirstOrDefault(x => x.Name == name) is { } c) Categories.SelectedItem = c;
+        if (_cats.FirstOrDefault(x => x.Name == name) is { } c)
+        {
+            Categories.SelectedItem = c;
+            Categories.ScrollIntoView(c);
+        }
+    }
+
+    private string? PromptCategoryName()
+    {
+        var name = AppDialog.Prompt(this, L("Manager.NewCategory"), L("Manager.CategoryName"), UniqueCategoryName());
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (_cats.Any(x => x.Name == name))
+        {
+            AppDialog.Alert(this, L("App.Name"), L("Manager.DuplicateCategory"));
+            return null;
+        }
+        return name;
     }
 
     /// <summary>A default name for a new category — the localized base, suffixed to stay unique.</summary>
@@ -1030,24 +1273,17 @@ public partial class ManagerWindow : Window
         if (!PersistDirty()) { AlertSaveFailed(); return; }
         var oldName = c.Name;
         c.Name = name;
-        // Write the new-name file+index entry, THEN delete the old one — never the reverse, so a
-        // mid-failure can't lose the category. On failure revert the in-memory name and abort with
-        // a message rather than a raw exception. KNOWN LIMITATION: SaveCategory adds the new index
-        // entry before DeleteCategory removes the old, and these aren't a single transaction — if
-        // the delete fails on a locked sync drive, index.json is left listing BOTH names (a
-        // duplicate category appears on the next reload). A transactional store would be needed to
-        // prevent it; not worth it for this rare case.
+        // One store operation: it writes the new-name file and index entry and drops the old file,
+        // keeping the category's POSITION — saving the new name and then deleting the old one used
+        // to append it to the end of the list, so a rename also moved it. On failure revert the
+        // in-memory name and abort with a message rather than a raw exception.
         AppState.Current.MarkSelfWrite();
         try
         {
-            AppState.Current.Store.SaveCategory(c);
-            AppState.Current.MarkSelfWrite();
-            AppState.Current.Store.DeleteCategory(oldName);
+            AppState.Current.Store.RenameCategory(oldName, c);
         }
         catch { c.Name = oldName; AlertSaveFailed(); return; }
-        Load();                                    // one disk read instead of ReloadData + Load
-        AppState.Current.ApplyCategories(_cats);
-        _loadedVersion = AppState.Current.DataVersion;
+        ReloadAndPublish();
         SelectCategoryByName(name);
     }
 
@@ -1075,34 +1311,27 @@ public partial class ManagerWindow : Window
         }
         catch { _dirty.Add(c); AlertSaveFailed(); return; }
         if (_editingCategory == c) { _editing = null; _editingCategory = null; }
-        Load();                                    // one disk read instead of ReloadData + Load
-        AppState.Current.ApplyCategories(_cats);
-        _loadedVersion = AppState.Current.DataVersion;
+        ReloadAndPublish();
         if (_cats.Count > 0) Categories.SelectedIndex = Math.Min(idx, _cats.Count - 1);
     }
 
     private void OnAddSnippet(object s, RoutedEventArgs e)
     {
-        if (!TryLeaveEditor()) return;
-        if (!EnsureFreshForWrite()) return;
-        if (SelectedCategory is not { } c) return;
-        var sn = new Snippet { Name = L("Manager.NewSnippetName") };
-        c.Snippets.Add(sn);
-        _dirty.Add(c);
-        if (FilterBox.Text.Length > 0) FilterBox.Text = "";   // a filter would hide the new row
-        RefreshSnippets(sn);
-        Body.Rescan();   // the new name may resolve a nested reference elsewhere
-        SnippetName.Focus();
-        SnippetName.SelectAll();
+        if (_editing != null && _editing.IsBlankDraft(L("Manager.NewSnippetName")) && !EditorIsDirty())
+        {
+            FocusNameField();
+            return;
+        }
+        AddSnippet("", "");
     }
 
     private void OnDuplicateSnippet(object s, RoutedEventArgs e)
     {
-        if (!TryLeaveEditor()) return;
-        if (!EnsureFreshForWrite()) return;
-        if (SelectedCategory is not { } c || SelectedSnippet is not { } sn) return;
+        if (!DuplicateButton.IsEnabled || SelectedCategory is not { } c || SelectedSnippet is not { } sn) return;
+        if (!TryLeaveEditor() || !EnsureFreshForWrite() || SelectedCategory != c) return;
+        if (!c.Snippets.Contains(sn)) { RefreshSnippets(); return; }
         // Abbr stays empty: two snippets with the same abbreviation would be ambiguous.
-        var copy = new Snippet { Name = sn.Name + " (2)", Body = sn.Body, UseVariables = sn.UseVariables, OutputMode = sn.OutputMode, CodeFormat = sn.CodeFormat };
+        var copy = new Snippet { Name = NextName(sn.Name), Body = sn.Body, UseVariables = sn.UseVariables, OutputMode = sn.OutputMode, CodeFormat = sn.CodeFormat };
         if (sn.IsImage)
         {
             // Copy the image file — sharing one file would break when either snippet is deleted.
@@ -1113,116 +1342,198 @@ public partial class ManagerWindow : Window
                 var bytes = File.ReadAllBytes(source);
                 var ext = Path.GetExtension(sn.ImagePath);
                 copy.ImagePath = AppState.Current.Store.SaveImage(bytes, string.IsNullOrEmpty(ext) ? ".png" : ext);
+                _createdImages.Add(copy.ImagePath);
             }
             catch { AlertSaveFailed(); return; }   // don't create a silently image-less duplicate
         }
         c.Snippets.Insert(c.Snippets.IndexOf(sn) + 1, copy);
         _dirty.Add(c);
+        _uncommittedSnippets.Add(copy.Id);
+        _copySource = (copy.Id, sn.Name);
+        CategoryQuery.Clear();
+        RevealThroughFilters(copy);
         RefreshSnippets(copy);
-        Body.Rescan();   // the new name (" (2)") may resolve a nested reference elsewhere
-        SnippetName.Focus();
-        SnippetName.SelectAll();
+        Snippets.ScrollIntoView(copy);
+        Categories.Items.Refresh();
+        Body.Rescan();
+        FocusNameField();
     }
 
     private List<Snippet> SelectedSnippets() => Snippets.SelectedItems.Cast<Snippet>().ToList();
 
-    private void OnDeleteSnippet(object s, RoutedEventArgs e) => DeleteSnippets(SelectedSnippets());
+    private void OnDeleteSnippet(object s, RoutedEventArgs e)
+    {
+        if (!DeleteButton.IsEnabled || SelectedCategory is not { } source) return;
+        var rows = OrderedSelection();
+        if (rows.Count > 1 && !AppDialog.Confirm(this, L("App.Name"), BatchDeleteMessage(source.Name, rows),
+                string.Format(L("Manager.DeleteSelected"), rows.Count))) return;
+        if (SelectedCategory != source || !TryLeaveEditor()) return;
+        if (SelectedCategory != source || !rows.SequenceEqual(OrderedSelection())) return;
+        rows.RemoveAll(sn => !source.Snippets.Contains(sn));
+        if (rows.Count == 0) { RefreshSnippets(); return; }
+        DeleteSnippets(rows);
+    }
 
     private void DeleteSnippets(List<Snippet> selected)
     {
         if (!EnsureFreshForWrite()) return;
         if (SelectedCategory is not { } c || selected.Count == 0) return;
+        DeleteRows(SnippetPositions([c], selected.ToHashSet()), global: false);
+    }
+
+    private sealed record SnippetPosition(Category Cat, Snippet Snippet, int Index);
+
+    private static List<SnippetPosition> SnippetPositions(IEnumerable<Category> categories, HashSet<Snippet> selected) =>
+        categories.SelectMany(c => c.Snippets.Select((sn, i) => new SnippetPosition(c, sn, i))
+            .Where(row => selected.Contains(row.Snippet))).ToList();
+
+    private static string ResultsDeleteMessage(List<SnippetPosition> rows)
+    {
+        var groups = rows.GroupBy(r => r.Cat).ToList();
+        var question = groups.Count == 1
+            ? string.Format(L("Manager.BatchConfirm"), rows.Count, groups[0].Key.Name)
+            : string.Format(L("Manager.CrossConfirm"), rows.Count, groups.Count);
+        return question + "\n\n" + string.Join("\n\n", groups.Select(group =>
+            $"{group.Key.Name}  ·  {group.Count()}\n" +
+            string.Join("\n", group.Select(r => "• " + SnippetLabel(r.Snippet)))));
+    }
+
+    private void OnDeleteResults(object sender, RoutedEventArgs e)
+    {
+        if (_shortcutTab != GlobalTab || _globalPicks.Count == 0) return;
+        var rows = SnippetPositions(_cats, _globalPicks);
+        if (rows.Count == 0 || !AppDialog.Confirm(this, L("App.Name"), ResultsDeleteMessage(rows),
+                string.Format(L("Manager.DeleteSelected"), rows.Count))) return;
+        // Dialogs can reload the library, discard a draft or change which rows still match.
+        if (!TryLeaveEditor() || !EnsureFreshForWrite() || _shortcutTab != GlobalTab ||
+            !rows.SequenceEqual(SnippetPositions(_cats, _globalPicks))) return;
+        DeleteRows(rows, global: true);
+    }
+
+    private void DeleteRows(List<SnippetPosition> rows, bool global)
+    {
+        if (rows.Count == 0) return;
         int idx = Snippets.SelectedIndex;
-        // Persist the trash copy FIRST (never lose the copy). Do it BEFORE touching the model:
-        // if the trash write fails (locked sync drive), we must not have already removed the
-        // snippets, or a later save would drop them from disk with no backup. Abort on failure.
-        try { MoveToTrash(c.Name, selected.ToArray()); }
+        // Write the entire batch before touching any category, including its image references.
+        DateTimeOffset deletedAt;
+        try { deletedAt = SaveTrashBatch(rows.Select(r => (r.Cat.Name, r.Snippet))); }
         catch { AlertSaveFailed(); return; }
-        foreach (var sn in selected)
+        var removing = rows.Select(r => r.Snippet).ToHashSet();
+        if (_editing != null && removing.Contains(_editing)) { _editing = null; _editingCategory = null; }
+        var categories = rows.Select(r => r.Cat).Distinct().ToList();
+        foreach (var cat in categories)
         {
-            if (_editing == sn) { _editing = null; _editingCategory = null; }
-            int at = c.Snippets.IndexOf(sn);
-            if (at < 0) continue;
-            c.Snippets.RemoveAt(at);
-            // Recoverable two ways: Ctrl+Z in this session (one by one), or the trash
-            // (30 days). Image files stay alive as long as their trash entry does.
-            _deleted.Push((c, sn, at));
+            cat.Snippets.RemoveAll(removing.Contains);
+            _dirty.Add(cat);
         }
-        // A crash between the trash write and the category save leaves a duplicate, which
-        // TrashDialog's restore de-dupes by Id.
-        _dirty.Add(c);
-        // A genuine commit point: if THIS category's save fails the delete silently reverts on
-        // reopen (the copy is safe in the trash), so surface it. Check c specifically — the
-        // aggregate PersistDirty result would misattribute an unrelated dirty category's write
-        // failure to the delete. Other pending edits still flush (silently) as before.
-        bool saved = PersistCategory(c);
+        ClearMoveUndo();
+        _deleted.Push(new(rows, deletedAt, global));
+        bool saved = true;
+        foreach (var cat in categories)
+        {
+            if (PersistCategory(cat)) continue;
+            saved = false;
+            if (!_cats.Contains(cat)) { AlertSaveFailed(); return; }
+        }
         PersistDirty();
         if (!saved) AlertSaveFailed();
-        RefreshSnippets();
-        Body.Rescan();   // a deleted name may now dangle a nested reference elsewhere
-        if (Snippets.Items.Count > 0) Snippets.SelectedIndex = Math.Min(idx, Snippets.Items.Count - 1);
-        else ClearEditor();
+        RefreshSnippets(global ? _editing : null);
+        Body.Rescan();
+        if (Snippets.Items.Count == 0) FillEditor(null);
+        else if (!global) Snippets.SelectedIndex = Math.Min(idx, Snippets.Items.Count - 1);
+        Categories.Items.Refresh();
+        if (global) RefreshShortcuts();
+        UpdateDeletionBar();
+        if (global && IsActive) UndoButton.Focus();
     }
 
     // ---------- multi-select context menu (batch move / delete) ----------
     private void OnSnippetsMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        var selected = SelectedSnippets();
-        if (selected.Count == 0) { e.Handled = true; return; }
-        Snippets.ContextMenu = BuildSelectionMenu(selected);
+        // A cancelled edit can restore the old selection underneath the pointer.
+        if (!MoveButton.IsEnabled || Snippets.SelectedItems.Count == 0 || (e.CursorLeft >= 0 &&
+            ItemsControl.ContainerFromElement(Snippets, e.OriginalSource as DependencyObject) is not ListBoxItem { IsSelected: true }))
+        {
+            e.Handled = true;
+            return;
+        }
+        PopulateSelectionMenu();
     }
 
-    private ContextMenu BuildSelectionMenu(List<Snippet> selected)
+    // Icons ride the same vocabulary as the tray and row menus: every command
+    // item in the app shows its glyph. Delete stays muted, not red — deletion here is
+    // reversible (the trash's 30 days), and the danger colour means "gone for good".
+    private MenuItem WithGlyph(string header, string glyph, System.Windows.Media.Brush? tint = null)
     {
-        var menu = new ContextMenu { Style = (Style)FindResource("DarkContextMenu"), FlowDirection = FlowDirection };
-        var itemStyle = (Style)FindResource("DarkMenuItem");
-
-        // Icons ride the same vocabulary as the tray and row menus: every command
-        // item in the app shows its glyph. Delete stays muted, not red — deletion here is
-        // reversible (the trash's 30 days), and the danger colour means "gone for good".
-        MenuItem WithGlyph(string header, string glyph, System.Windows.Media.Brush? tint = null)
+        var mi = new MenuItem { Header = header, Style = (Style)FindResource("DarkMenuItem") };
+        mi.Icon = new System.Windows.Controls.TextBlock
         {
-            var mi = new MenuItem { Header = header, Style = itemStyle };
-            mi.Icon = new System.Windows.Controls.TextBlock
-            {
-                Text = glyph,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
-                FontSize = 14,
-                Foreground = tint ?? (System.Windows.Media.Brush)FindResource("Brush.TextMuted"),
-            };
-            return mi;
+            Text = glyph,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            FontSize = 14,
+            Foreground = tint ?? (System.Windows.Media.Brush)FindResource("Brush.TextMuted"),
+        };
+        return mi;
+    }
+
+    private ContextMenu PopulateSelectionMenu()
+    {
+        var menu = Snippets.ContextMenu!;
+        menu.Items.Clear();
+        menu.FlowDirection = FlowDirection;
+        int count = Snippets.SelectedItems.Count;
+        if (count == 1)
+        {
+            var duplicate = WithGlyph(L("Manager.Duplicate"), "\uE8C8", (Brush)FindResource("Brush.Accent"));
+            duplicate.InputGestureText = "Ctrl+D";
+            duplicate.Click += OnDuplicateSnippet;
+            menu.Items.Add(duplicate);
+            var add = WithGlyph(L("Manager.AddSnippet"), "\uE710");
+            add.InputGestureText = "Ctrl+N";
+            add.Click += OnAddSnippet;
+            menu.Items.Add(add);
+            var rename = WithGlyph(L("Manager.Rename"), "\uE70F");
+            rename.InputGestureText = "F2";
+            rename.Click += OnRenameSnippet;
+            menu.Items.Add(rename);
+            menu.Items.Add(new Separator { Style = (Style)FindResource("DarkMenuSeparator") });
         }
 
         var move = WithGlyph(L("Manager.MoveTo"), "\uE8DE");
-        foreach (var cat in _cats.Where(x => !ReferenceEquals(x, SelectedCategory)))
-        {
-            var target = cat;
-            var mi = new MenuItem { Header = cat.Name, Style = itemStyle };
-            mi.Click += (_, _) => MoveSelectedTo(target);
-            move.Items.Add(mi);
-        }
-        move.IsEnabled = move.Items.Count > 0;
+        AddDestinations(move);
         menu.Items.Add(move);
 
-        var del = WithGlyph(string.Format(L("Manager.DeleteSelected"), selected.Count), "\uE74D");
-        del.Click += (_, _) => DeleteSnippets(SelectedSnippets());
+        var chosen = OrderedSelection();
+        bool remove = chosen.All(sn => AppState.Current.IsFavorite(sn.Id));
+        var star = WithGlyph(L(remove ? "Ctx.Unfavorite" : "Ctx.Favorite"), remove ? "\uE735" : "\uE734",
+            (Brush)FindResource("Brush.Star"));
+        star.Click += (_, _) =>
+        {
+            var state = AppState.Current;
+            foreach (var sn in chosen)
+                if (state.IsFavorite(sn.Id) == remove) state.ToggleFavorite(sn.Id);
+            FavoritesChanged();
+        };
+        menu.Items.Add(star);
+        var del = WithGlyph(string.Format(L("Manager.DeleteSelected"), count), "\uE74D");
+        del.Click += OnDeleteSnippet;
         menu.Items.Add(del);
         return menu;
     }
 
     /// <summary>--shots only: the selection menu exactly as a real right-click builds it.</summary>
-    internal ContextMenu? ShotsSelectionMenu()
+    internal ContextMenu? ShotsSelectionMenu(bool multiple = false)
     {
         if (Snippets.Items.Count == 0) return null;
         Snippets.SelectedIndex = 0;
-        return BuildSelectionMenu(SelectedSnippets());
+        if (multiple && Snippets.Items.Count > 1) Snippets.SelectedItems.Add(Snippets.Items[1]);
+        return PopulateSelectionMenu();
     }
 
-    /// <summary>--shots only: focus the tiny ghost "+" — the hardest focus target to make visible.</summary>
+    /// <summary>--shots only: focus the new category button.</summary>
     internal void ShotsFocusGhost() => System.Windows.Input.Keyboard.Focus(AddCategoryButton);
 
-    /// <summary>--shots only: load a snippet whose abbreviation collides with another's, so the
-    /// red inline conflict hint has a fixture (it only ever appears from live typing otherwise).</summary>
+    /// <summary>--shots only: show a duplicate draft without writing it to the library.</summary>
     internal void ShotsAbbrConflict()
     {
         if (Snippets.Items.Count < 2) return;
@@ -1232,53 +1543,169 @@ public partial class ManagerWindow : Window
     }
 
     /// <summary>--shots only: freeze the "✓ 已保存" flash at full opacity (it self-fades in 2s).</summary>
-    internal void ShotsSaved()
+    internal void ShotsSaved() => FlashSaved(EditorTitle.Text, animate: false);
+
+    /// <summary>Use the bundled icon for an offline preview without writing to a library.</summary>
+    internal static BitmapSource ShotsPicture()
     {
-        SavedHint.BeginAnimation(OpacityProperty, null);
-        SavedHint.Visibility = Visibility.Visible;
-        SavedHint.Opacity = 1;
+        var icon = new IconBitmapDecoder(new Uri("pack://application:,,,/QuickText;component/Assets/quicktext.ico"),
+            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        return icon.Frames.MaxBy(frame => frame.PixelWidth)!;
     }
 
-    /// <summary>--shots only: expand the image section with a generated thumbnail.</summary>
     internal void ShotsImageSection()
     {
-        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(64, 64, 96, 96,
-            System.Windows.Media.PixelFormats.Pbgra32);
-        var dv = new DrawingVisual();
-        using (var dc = dv.RenderOpen())
-            dc.DrawRectangle(new System.Windows.Media.LinearGradientBrush(
-                System.Windows.Media.Colors.DeepSkyBlue, System.Windows.Media.Colors.MediumSeaGreen, 45),
-                null, new Rect(0, 0, 64, 64));
-        rtb.Render(dv);
-        rtb.Freeze();   // ImageSource straight from memory — a temp PNG would lock on the second theme
-        ImageToggle.IsChecked = true;          // fires OnImageSectionToggled → reveals the section
-        SnippetImage.Source = rtb;
-        ImagePeek.Visibility = Visibility.Visible;
-        SnippetImagePeek.Source = rtb;
+        var picture = ShotsPicture();
+        _editing = new Snippet { Name = "QuickText", ImagePath = "images/demo.png" };
+        SnippetName.Text = _editing.Name;
+        Abbr.Text = "";
+        ApplyImageSection();
+        SnippetImage.ImageSource = picture;
+        ImageStatus.Text = "";
+        ViewImage.IsEnabled = ImageCanvas.IsEnabled = true;
     }
 
-    private void MoveSelectedTo(Category target)
+    private ContextMenu? _destinationMenu;
+
+    private void OnChooseDestination(object sender, RoutedEventArgs e)
     {
-        if (!TryLeaveEditor()) return;
-        if (!EnsureFreshForWrite()) return;
-        if (SelectedCategory is not { } from || ReferenceEquals(from, target)) return;
-        MoveSnippets(from, target, SelectedSnippets());
-        RefreshSnippets();
-        if (Snippets.Items.Count == 0) ClearEditor();
+        if (_filterDebounce.IsEnabled) ApplyFilter();
+        if (Snippets.SelectedItems.Count == 0) return;
+        _destinationMenu = BuildDestinationMenu();
+        _destinationMenu.IsOpen = true;
     }
 
-    private void MoveSnippets(Category from, Category target, List<Snippet> snippets)
+    private void OnMoveResult(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        _destinationMenu = BuildDestinationMenu(button);
+        _destinationMenu.IsOpen = true;
+    }
+
+    internal ContextMenu BuildDestinationMenu(Button? result = null)
+    {
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("DarkContextMenu"), FlowDirection = FlowDirection,
+            PlacementTarget = result ?? (BatchBar.IsVisible ? BatchMove : MoveButton),
+            Placement = result != null || BatchBar.IsVisible ? System.Windows.Controls.Primitives.PlacementMode.Bottom
+                                           : System.Windows.Controls.Primitives.PlacementMode.Top
+        };
+        AddDestinations(menu, result == GlobalMove ? GlobalSelection() :
+            result == null ? null : [(ShortcutRow)result.DataContext]);
+        return menu;
+    }
+
+    private void AddDestinations(ItemsControl menu, List<ShortcutRow>? results = null)
+    {
+        var create = new MenuItem
+        {
+            Header = L("Manager.NewCategory") + "…", Style = (Style)FindResource("DarkMenuItem"),
+            Icon = new TextBlock { Text = "\uE710", FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                Foreground = (Brush)FindResource("Brush.Accent") }
+        };
+        create.Click += (_, _) => MoveTo(null, results);
+        menu.Items.Add(create);
+        if (_cats.Count > 1) menu.Items.Add(new Separator { Style = (Style)FindResource("DarkMenuSeparator") });
+        var itemStyle = (Style)FindResource("DarkMenuItem");
+        var sources = results?.Select(r => r.Category).Distinct().ToList();
+        var excluded = sources == null ? SelectedCategory : sources.Count == 1 ? sources[0] : null;
+        foreach (var cat in _cats.Where(x => !ReferenceEquals(x, excluded)))
+        {
+            var target = cat;
+            var mi = new MenuItem { Header = cat.Name, Style = itemStyle, ToolTip = cat.Name,
+                HeaderTemplate = (DataTemplate)FindResource("CategoryMenuHeader") };
+            var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8 };
+            dot.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(Category.Color))
+            {
+                Source = cat, Converter = (HexToBrushConverter)FindResource("HexBrush")
+            });
+            mi.Icon = dot;
+            mi.Click += (_, _) => MoveTo(target, results);
+            menu.Items.Add(mi);
+        }
+    }
+
+    private bool MoveSelectedTo(Category? target) => MoveTo(target, null);
+
+    private bool MoveTo(Category? target, List<ShortcutRow>? results)
+    {
+        ClearMoveNotice();
+        var source = SelectedCategory;
+        // Snapshot the menu's rows before a save or discard can change the visible results.
+        var selection = results == null ? Snippets.SelectedItems.Cast<Snippet>().ToHashSet()
+                                        : results.Select(r => r.Item).ToHashSet();
+        if (selection.Count == 0 || !TryLeaveEditor() || !EnsureFreshForWrite()) return false;
+        bool create = target == null;
+        if (target == null)
+        {
+            var name = PromptCategoryName();
+            if (name == null || !EnsureFreshForWrite()) return false;
+            target = new Category { Name = name };
+        }
+        if (!create && !_cats.Contains(target)) return false;
+        if (results == null && !ReferenceEquals(source, SelectedCategory)) return false;
+        // Preserve library order across sources. Rows already in the destination stay in place.
+        var sources = results?.Select(r => r.Category).ToHashSet();
+        if (sources != null && !selection.IsSubsetOf(_cats.Where(sources.Contains).SelectMany(c => c.Snippets)))
+            return false;
+        var origins = _cats.Where(c => c != target && (sources?.Contains(c) ?? c == source));
+        var groups = SnippetPositions(origins, selection).GroupBy(r => r.Cat).ToList();
+        var positions = new List<SnippetPosition>();
+        int moved = 0;
+        bool complete = true;
+        foreach (var group in groups)
+        {
+            var items = group.Select(r => r.Snippet).ToList();
+            if (!MoveSnippets(group.Key, target, items))
+            {
+                complete = false;
+                break;
+            }
+            ClearMoveUndo();
+            if (create)
+            {
+                _cats.Add(target);
+                create = false;
+            }
+            // A failed source write leaves the destination durable but the move incomplete.
+            if (_dirty.Contains(group.Key))
+            {
+                complete = false;
+                break;
+            }
+            moved += items.Count;
+            if (results != null) positions.AddRange(group);
+            _globalPicks.ExceptWith(items);
+        }
+        if (groups.Count == 0) return false;
+        if (complete && results != null && results.Count > 1) _globalPicks.Clear();
+        CategoryQuery.Clear();
+        Categories.Items.Refresh();
+        RefreshSnippets(results == null ? null : _editing);
+        if (Snippets.Items.Count == 0) FillEditor(null);
+        if (results != null) RefreshShortcuts();
+        if (positions.Count > 0) ShowMoveUndo(target, positions);
+        else if (moved > 0) ShowMoveNotice(string.Format(L("Manager.Moved"), moved, target.Name), completed: true);
+        return complete;
+    }
+
+    private bool MoveSnippets(Category from, Category target, List<Snippet> snippets,
+        IReadOnlyDictionary<Snippet, int>? originalIndices = null)
     {
         var added = snippets.Where(s => !target.Snippets.Any(t => t.Id == s.Id)).ToList();
         bool targetWasDirty = _dirty.Contains(target);
-        target.Snippets.AddRange(added);
+        if (originalIndices == null) target.Snippets.AddRange(added);
+        else
+            foreach (var sn in added)
+                target.Snippets.Insert(Math.Min(originalIndices[sn], target.Snippets.Count), sn);
         _dirty.Add(target);
         if (!PersistCategory(target))
         {
             foreach (var sn in added) target.Snippets.Remove(sn);
             if (!targetWasDirty) _dirty.Remove(target);
             AlertSaveFailed();
-            return;
+            return false;
         }
         // The destination is durable before removing the source. A failed source write leaves a
         // recoverable duplicate, and the Id check above makes retrying that move idempotent.
@@ -1289,28 +1716,162 @@ public partial class ManagerWindow : Window
         }
         _dirty.Add(from);
         if (!PersistCategory(from)) AlertSaveFailed();
+        return true;
     }
 
-    private static void MoveToTrash(string category, params Snippet[] snippets)
+    private static DateTimeOffset MoveToTrash(string category, params Snippet[] snippets) =>
+        SaveTrashBatch(snippets.Select(sn => (category, sn)));
+
+    private static DateTimeOffset SaveTrashBatch(IEnumerable<(string Category, Snippet Item)> rows)
     {
         var state = AppState.Current;
         state.MarkSelfWrite();
         var trash = state.Store.LoadTrash();
-        foreach (var sn in snippets)
-            trash.Add(new TrashEntry { Snippet = sn, Category = category });
+        var deletedAt = DateTimeOffset.UtcNow;
+        foreach (var (category, sn) in rows)
+            trash.Add(new TrashEntry { Snippet = sn, Category = category, DeletedAt = deletedAt });
         state.MarkSelfWrite();
         state.Store.SaveTrash(trash);
+        return deletedAt;
     }
 
     // ---------- undo delete (Ctrl+Z) ----------
-    private readonly Stack<(Category Cat, Snippet Snippet, int Index)> _deleted = new();
+    private sealed record DeletedBatch(List<SnippetPosition> Rows, DateTimeOffset DeletedAt, bool Global);
+    private readonly Stack<DeletedBatch> _deleted = new();
+
+    private void UpdateDeletionBar()
+    {
+        if (!_deleted.TryPeek(out var batch)) { DeletionBar.Visibility = Visibility.Collapsed; return; }
+        ReviewDeleted.Visibility = batch.Global ? Visibility.Visible : Visibility.Collapsed;
+        var groups = batch.Rows.GroupBy(r => r.Cat).ToList();
+        ShowDeletion(groups[0].Key.Name, batch.Rows.Select(row => row.Snippet).ToList());
+        if (groups.Count > 1)
+        {
+            DeletedNames.Text = string.Join("  ·  ", groups.Select(g => $"{g.Key.Name} ({g.Count()})"));
+            UndoButton.ToolTip = DeletedCount.Text + "\n" + string.Join("\n", groups.Select(g =>
+                $"{g.Key.Name} ({g.Count()})  /  " + string.Join(" · ", g.Take(4).Select(r => SnippetLabel(r.Snippet)))));
+            System.Windows.Automation.AutomationProperties.SetHelpText(UndoButton, (string)UndoButton.ToolTip);
+        }
+    }
+
+    private void ShowDeletion(string category, List<Snippet> rows)
+    {
+        DeletedCount.Text = rows.Count == 1 ? L("Manager.TrashedOne") : string.Format(L("Manager.Trashed"), rows.Count);
+        var names = rows.Take(6).Select(SnippetLabel);
+        DeletedNames.Text = category + " / " + string.Join(" · ", names) + (rows.Count > 6 ? " …" : "");
+        UndoButton.ToolTip = DeletedCount.Text + "\n" + DeletedNames.Text;
+        System.Windows.Automation.AutomationProperties.SetHelpText(UndoButton, (string)UndoButton.ToolTip);
+        DeletionBar.Visibility = Visibility.Visible;
+    }
+
+    private static List<SnippetPosition> SampleDeletion()
+    {
+        var common = new Category { Name = "常用" };
+        var templates = new Category { Name = "模板" };
+        return [new(common, new Snippet { Name = "稍后回复", Abbr = "hf" }, 0),
+                new(templates, new Snippet { Name = "稍后回复", Abbr = "sh" }, 0),
+                new(templates, new Snippet { Name = "确认交付时间" }, 1)];
+    }
+
+    internal static void ShotsDeleteConfirm(AppDialog dialog)
+    {
+        var rows = SampleDeletion();
+        dialog.MessageText.Text = ResultsDeleteMessage(rows);
+        dialog.OkButton.Content = string.Format(L("Manager.DeleteSelected"), rows.Count);
+    }
+
+    internal void ShotsResultsDeleted()
+    {
+        foreach (var cat in _cats) cat.Snippets.RemoveAll(sn => sn.Name.Contains("回复"));
+        ShowLibraryTab(GlobalTab);
+        ShortcutQuery.Text = "回复";
+        _deleted.Push(new(SampleDeletion(), DateTimeOffset.UtcNow, true));
+        UpdateDeletionBar();
+    }
+
+    internal static void ShotsReview(TrashDialog dialog)
+    {
+        var rows = SampleDeletion();
+        var now = DateTimeOffset.UtcNow;
+        dialog.ShotsBatch(rows.Select(r => new TrashEntry { Snippet = r.Snippet, Category = r.Cat.Name, DeletedAt = now }).ToList());
+    }
+
+    internal void ShotsDeleted() => ShowDeletion("Sales", [new() { Name = "Welcome", Abbr = "hi" }, new() { Name = "Follow-up" }]);
+
+    private void OnUndoDelete(object sender, RoutedEventArgs e) => UndoDelete();
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Z && (Keyboard.Modifiers & ModifierKeys.Control) != 0
+        if (!HasOpenOwnedWindow() && RouteResultKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.L && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !HasOpenOwnedWindow())
+        {
+            if (AdvancedPane.IsVisible) CloseAdvanced();
+            else OnAdvanced(this, e);
+            e.Handled = true;
+            return;
+        }
+        if (AdvancedPane.IsVisible && Keyboard.Modifiers == ModifierKeys.None &&
+            (e.Key == Key.Escape || e.Key == Key.Enter && AdvancedPane.IsKeyboardFocusWithin && e.OriginalSource is not Button))
+        {
+            if (e.Key == Key.Enter) SetCriteria(Choices());
+            else CloseAdvanced();
+            e.Handled = true;
+            return;
+        }
+        if (!FilterField.IsDropDownOpen && !OutputMode.IsDropDownOpen && !HasOpenOwnedWindow()
+            && HandleLibraryKey(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && SelectionReview.IsVisible && !CategoryQuery.IsKeyboardFocusWithin
+            && !FilterBox.IsKeyboardFocusWithin && !FilterField.IsDropDownOpen && !OutputMode.IsDropDownOpen)
+        {
+            SetReview(false);
+            ReviewButton.Focus();
+            e.Handled = true;
+            return;
+        }
+        if (!FilterField.IsDropDownOpen && !OutputMode.IsDropDownOpen && !HasOpenOwnedWindow()
+            && HandleCreationKey(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.K && !HasOpenOwnedWindow()
+            && !FilterField.IsDropDownOpen && !OutputMode.IsDropDownOpen)
+        {
+            CloseAdvanced();
+            if (_shortcutTab != null) ShowLibraryTab(LibraryTab);
+            CategoryQuery.Focus();
+            CategoryQuery.SelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.PageUp or Key.PageDown
+            && !FilterField.IsDropDownOpen && !OutputMode.IsDropDownOpen && !HasOpenOwnedWindow())
+        {
+            StepSnippet(e.Key == Key.PageDown ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+        if (Body.IsKeyboardFocusWithin && Body.Tools.HandleKey(e.Key, Keyboard.Modifiers, expanded: false))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && !HasOpenOwnedWindow()
             && e.OriginalSource is not TextBox)   // don't hijack undo inside text editors
         {
-            UndoDelete();
+            if (!e.IsRepeat)
+            {
+                if (_moveUndo != null) UndoMove();
+                else UndoDelete();
+            }
             e.Handled = true;
         }
         else
@@ -1324,45 +1885,101 @@ public partial class ManagerWindow : Window
 
     private void UndoDelete()
     {
-        if (!EnsureFreshForWrite()) return;
-        if (_deleted.Count == 0) return;
-        var (cat, sn, index) = _deleted.Peek();
-        if (!_cats.Contains(cat)) { _deleted.Pop(); return; }   // its category was deleted meanwhile
-        // Match the trash dialog's restore order: keep the trash copy until the category is on
-        // disk. A retry after trash cleanup failed must not insert the same Id twice.
-        bool inserted = !cat.Snippets.Any(s => s.Id == sn.Id);
-        bool wasDirty = _dirty.Contains(cat);
-        if (inserted) cat.Snippets.Insert(Math.Min(index, cat.Snippets.Count), sn);
-        _dirty.Add(cat);
-        if (!PersistCategory(cat))
+        if (_deleted.Count == 0 || !TryLeaveEditor() || !EnsureFreshForWrite() || !_deleted.TryPeek(out var batch)) return;
+        var (rows, deletedAt, global) = batch;
+        // On retry, earlier groups may already be durable. Keep all trash copies until
+        // every category has been saved, and never insert the same ID twice.
+        var existing = _cats.SelectMany(c => c.Snippets).Select(s => s.Id).ToHashSet();
+        foreach (var group in rows.GroupBy(r => r.Cat))
         {
-            if (inserted) cat.Snippets.Remove(sn);
-            if (!wasDirty) _dirty.Remove(cat);
-            AlertSaveFailed();
-            return;
+            var cat = group.Key;
+            bool wasDirty = _dirty.Contains(cat);
+            var inserted = new HashSet<Snippet>();
+            foreach (var row in group)
+            {
+                if (!existing.Add(row.Snippet.Id)) continue;
+                cat.Snippets.Insert(Math.Min(row.Index, cat.Snippets.Count), row.Snippet);
+                inserted.Add(row.Snippet);
+            }
+            if (inserted.Count == 0 && !wasDirty) continue;
+            _dirty.Add(cat);
+            if (!PersistCategory(cat))
+            {
+                cat.Snippets.RemoveAll(inserted.Contains);
+                if (!wasDirty) _dirty.Remove(cat);
+                Categories.Items.Refresh();
+                RefreshShortcuts();
+                RefreshSnippets(_editing);
+                AlertSaveFailed();
+                return;
+            }
         }
 
+        var ids = rows.Select(r => r.Snippet.Id).ToHashSet();
         var state = AppState.Current;
         try
         {
             state.MarkSelfWrite();
             var trash = state.Store.LoadTrash();
-            if (trash.RemoveAll(t => t.Snippet.Id == sn.Id) > 0)
+            if (trash.RemoveAll(t => t.DeletedAt == deletedAt && ids.Contains(t.Snippet.Id)) > 0)
             {
                 state.MarkSelfWrite();
                 state.Store.SaveTrash(trash);
             }
             _deleted.Pop();
+            UpdateDeletionBar();
         }
         catch { AlertSaveFailed(); }   // the category is safe; retain the undo entry to retry cleanup
-        Categories.SelectedItem = cat;
-        RefreshSnippets(sn);
-        Body.Rescan();   // the restored name may resolve a nested reference elsewhere
+        Categories.Items.Refresh();
+        RevealRestored(rows[0].Snippet.Id, rows.Count);
+        if (global)
+        {
+            var destinations = rows.Select(r => r.Cat.Name).Distinct().ToList();
+            ShowMoveNotice(string.Format(L("Trash.Restored"), rows.Count) + "  ·  " +
+                string.Join(" / ", destinations), completed: true);
+        }
+        Body.Rescan();
+    }
+
+    private void RevealRestored(string id, int count)
+    {
+        foreach (var category in _cats)
+        {
+            if (category.Snippets.FirstOrDefault(sn => sn.Id == id) is not { } snippet) continue;
+            CategoryQuery.Clear();
+            RevealThroughFilters(snippet);
+            Categories.SelectedItem = category;
+            RefreshSnippets(snippet);
+            Categories.ScrollIntoView(category);
+            Snippets.ScrollIntoView(snippet);
+            ShowMoveNotice(string.Format(L("Trash.Restored"), count) + " · " + SnippetLabel(snippet), completed: true);
+            return;
+        }
+    }
+
+    private void OnStepSnippet(object sender, RoutedEventArgs e) =>
+        StepSnippet(sender == NextSnippet || sender == NextResult ? 1 : -1);
+
+    private void StepSnippet(int delta)
+    {
+        if (_resultView != ResultView.Closed) { StepResult(delta); return; }
+        if (_filterDebounce.IsEnabled || _filterRefreshPending || Snippets.SelectedIndex < 0) return;
+        int index = Snippets.SelectedIndex + delta;
+        if (index < 0 || index >= Snippets.Items.Count) return;
+        var target = (Snippet)Snippets.Items[index];
+        // Resolve the prompt before changing even the primary row of a multi-selection.
+        if (!TryLeaveEditor()) return;
+        if (SelectedCategory is not { } category || !category.Snippets.Contains(target)) return;
+        if (Snippets.Items.Count != category.Snippets.Count || HasFilter)
+            RefreshSnippets(target);
+        else
+            Snippets.SelectedItem = target;
+        Snippets.ScrollIntoView(target);
     }
 
     private void CanSaveCommand(object sender, CanExecuteRoutedEventArgs e)
     {
-        e.CanExecute = !AppState.Current.IsLibraryBusy && !HasOpenOwnedWindow()
+        e.CanExecute = _resultView != ResultView.Preview && !AppState.Current.IsLibraryBusy && !HasOpenOwnedWindow()
             && (_editing != null || _dirty.Count > 0);
         e.Handled = true;
     }
@@ -1381,8 +1998,10 @@ public partial class ManagerWindow : Window
 
     private void OnFindCommand(object sender, ExecutedRoutedEventArgs e)
     {
-        FilterBox.Focus();
-        FilterBox.SelectAll();
+        CloseAdvanced();
+        var box = _shortcutTab == null ? FilterBox : GroupPicker.IsVisible ? GroupQuery : ShortcutQuery;
+        box.Focus();
+        box.SelectAll();
         e.Handled = true;
     }
 
@@ -1390,34 +2009,29 @@ public partial class ManagerWindow : Window
     {
         if (!EnsureFreshForWrite()) return;
         CommitEditor();
-        // Two snippets with the same abbreviation would expand ambiguously — warn (still saves).
-        if (_editing is { } cur && !string.IsNullOrWhiteSpace(cur.Abbr))
-        {
-            var clash = _cats.SelectMany(x => x.Snippets)
-                .FirstOrDefault(x => x.Id != cur.Id
-                    && string.Equals(x.Abbr.Trim(), cur.Abbr.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (clash != null)
-                AppDialog.Alert(this, L("App.Name"),
-                    string.Format(L("Manager.DuplicateAbbr"), cur.Abbr, clash.Name));
-        }
-        var keep = SelectedSnippet;
+        // The inline warning remains actionable after saving, without blocking the next edit.
+        var savedName = _editing == null ? "" : EditorTitle.Text;
         if (SelectedCategory is { } c) _dirty.Add(c);
         bool ok = PersistDirty();
         if (!ok) { AlertSaveFailed(); return; }
-        AppState.Current.ApplyCategories(_cats);
-        _loadedVersion = AppState.Current.DataVersion;
         _staleNoticeShown = false;
         ResetBaseline();   // what we just wrote is the new "unchanged" state
-        // Refresh names, then keep the user on the snippet they were editing.
-        RefreshSnippets(keep);
+        // Rebuild the rows without refilling a still-matching editor. Refilling loses
+        // the caret, selection, undo history and the current scroll position.
+        ApplyFilter();
         Categories.Items.Refresh();
-        FlashSaved();
+        Body.Rescan();
+        UpdateAbbrConflictHint();
+        FlashSaved(savedName);
     }
 
-    private void FlashSaved()
+    private void FlashSaved(string name, bool animate = true)
     {
+        SavedHint.BeginAnimation(OpacityProperty, null);
+        SavedHint.Text = name.Length == 0 ? L("Manager.Saved") : $"{L("Manager.Saved")} · {name}";
         SavedHint.Visibility = Visibility.Visible;
         SavedHint.Opacity = 1;
+        if (!animate) return;
         var fade = new DoubleAnimation(1, 0, new Duration(TimeSpan.FromSeconds(1.4)))
             { BeginTime = TimeSpan.FromSeconds(0.7) };
         fade.Completed += (_, _) => SavedHint.Visibility = Visibility.Collapsed;
@@ -1433,9 +2047,23 @@ public partial class ManagerWindow : Window
 
     private void OnListPressed(object sender, MouseButtonEventArgs e)
     {
+        _deferSelection = false;
+        if (e.OriginalSource is DependencyObject hit && (FindAncestor<CheckBox>(hit) != null || FindAncestor<Button>(hit) != null))
+        {
+            _dragItem = null;
+            return;
+        }
         _dragStart = e.GetPosition(null);
         _dragItem = e.OriginalSource is DependencyObject d && FindAncestor<ListBoxItem>(d) is { } item
             ? item.DataContext : null;
+        // Extended selection normally collapses on mouse-down. Defer a plain click
+        // on an already selected row until we know whether it starts a drag.
+        if (sender == Snippets && Keyboard.Modifiers == ModifierKeys.None && _dragItem is Snippet sn
+            && Snippets.SelectedItems.Count > 1 && Snippets.SelectedItems.Contains(sn))
+        {
+            _deferSelection = Snippets.CaptureMouse();
+            e.Handled = _deferSelection;
+        }
     }
 
     private void OnListMove(object sender, MouseEventArgs e)
@@ -1446,47 +2074,26 @@ public partial class ManagerWindow : Window
             Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         var item = _dragItem;
         _dragItem = null;
-        DragDrop.DoDragDrop((DependencyObject)sender, item, DragDropEffects.Move);
+        if (item is Snippet snippet)
+        {
+            ReleaseSnippetMouse();
+            if (!Snippets.SelectedItems.Contains(snippet) || !BeginSnippetDrag()) return;
+            try
+            {
+                DragDrop.DoDragDrop(Snippets, new DataObject("QuickText.SnippetSelection", "move"), DragDropEffects.Move);
+            }
+            finally { EndSnippetDrag(); }
+        }
+        else if (item is Category category && category == SelectedCategory)
+            DragDrop.DoDragDrop(Categories, category, DragDropEffects.Move);
     }
 
     private static T? DropTarget<T>(DragEventArgs e) where T : class =>
         e.OriginalSource is DependencyObject d && FindAncestor<ListBoxItem>(d) is { } it
             ? it.DataContext as T : null;
 
-    /// <summary>Drop on the snippet list: reorder within the current category.</summary>
-    private void OnSnippetsDrop(object sender, DragEventArgs e)
-    {
-        if (!EnsureFreshForWrite()) return;
-        if (SelectedCategory is not { } c) return;
-        if (e.Data.GetData(typeof(Snippet)) is not Snippet dragged) return;
-        if (!string.IsNullOrEmpty(_filter)) return;   // reordering a filtered view is ambiguous
-        int from = c.Snippets.IndexOf(dragged);
-        if (from < 0) return;
-        var target = DropTarget<Snippet>(e);
-        if (ReferenceEquals(target, dragged)) return; // dropped onto itself — nothing to move
-        c.Snippets.RemoveAt(from);
-        int to = target != null ? c.Snippets.IndexOf(target) : c.Snippets.Count;
-        if (to < 0) to = c.Snippets.Count;
-        c.Snippets.Insert(to, dragged);
-        _dirty.Add(c);
-        RefreshSnippets(dragged);
-    }
-
-    /// <summary>Drop on the category list: a snippet moves to that category; a category reorders.</summary>
     private void OnCategoriesDrop(object sender, DragEventArgs e)
     {
-        if (!EnsureFreshForWrite()) return;
-        if (e.Data.GetData(typeof(Snippet)) is Snippet sn)
-        {
-            var dest = DropTarget<Category>(e);
-            if (dest == null || SelectedCategory is not { } src || ReferenceEquals(dest, src)) return;
-            if (!TryLeaveEditor()) return;
-            MoveSnippets(src, dest, new List<Snippet> { sn });
-            RefreshSnippets();
-            Categories.Items.Refresh();   // update counts
-            return;
-        }
-
         if (e.Data.GetData(typeof(Category)) is Category dragged)
         {
             var target = DropTarget<Category>(e);
@@ -1494,20 +2101,98 @@ public partial class ManagerWindow : Window
             int from = _cats.IndexOf(dragged);
             int to = _cats.IndexOf(target);
             if (from < 0 || to < 0) return;
-            _cats.RemoveAt(from);
-            _cats.Insert(to, dragged);
-            AppState.Current.MarkSelfWrite();
-            try { AppState.Current.Store.ReorderCategories(_cats.Select(x => x.Name).ToList()); }
-            catch
-            {
-                _cats.Remove(dragged);
-                _cats.Insert(from, dragged);   // reorder didn't persist — restore the shown order
-                AlertSaveFailed();
-            }
-            Categories.ItemsSource = null;
-            Categories.ItemsSource = _cats;
-            Categories.SelectedItem = dragged;
+            if (TryLeaveEditor() && EnsureFreshForWrite()) OrderCategory(dragged, from, to);
         }
+    }
+
+    // On short screens keep a full snippet row visible and the move action within reach.
+    private void OnSidebarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Height < 310;
+        if (compact == (MoveLabel.Visibility == Visibility.Collapsed)) return;
+        SnippetHeading.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        CompactNew.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(MoveButton, compact ? 3 : 6);
+        MoveButton.Margin = compact ? new Thickness(0, 10, 132, 0) : new Thickness(0, 6, 0, 0);
+        MoveButton.Padding = compact ? new Thickness(4, 2, 4, 2) : new Thickness(6, 5, 6, 5);
+        MoveLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        MoveArrow.Text = compact ? "\uE8DE" : "\uE70D";
+        SelectionCount.Margin = compact ? new Thickness() : new Thickness(0, 0, 10, 0);
+        UpdateOrganization();
+    }
+
+    private void UpdateOrganization()
+    {
+        int index = Categories.SelectedIndex;
+        bool browsing = CategoryMatches.Visibility != Visibility.Visible;
+        CategoryActions.IsEnabled = browsing && index >= 0;
+        CategoryUp.IsEnabled = browsing && index > 0;
+        CategoryDown.IsEnabled = browsing && index >= 0 && index + 1 < _cats.Count;
+        int count = Snippets.SelectedItems.Count;
+        int row = Snippets.SelectedIndex;
+        bool current = !_filterDebounce.IsEnabled && !_filterRefreshPending;
+        EditorCategory.Text = SelectedCategory?.Name ?? "—";
+        EditorPosition.Text = $"{row + 1} / {Snippets.Items.Count}";
+        PreviousSnippet.IsEnabled = current && row > 0;
+        NextSnippet.IsEnabled = current && row >= 0 && row + 1 < Snippets.Items.Count;
+        bool sortable = CanReorder && count == 1 && row >= 0;
+        SnippetUp.IsEnabled = sortable && row > 0;
+        SnippetDown.IsEnabled = sortable && row + 1 < Snippets.Items.Count;
+        MoveButton.IsEnabled = DeleteButton.IsEnabled = current && count > 0;
+        RenameSnippet.IsEnabled = DuplicateButton.IsEnabled = current && count == 1;
+        string delete = count > 1 ? string.Format(L("Manager.DeleteSelected"), count) : L("Manager.Delete");
+        DeleteButton.ToolTip = count == 1 && SelectedSnippet is { } target
+            ? $"{delete} · {SelectedCategory?.Name} / {SnippetLabel(target)}" : delete;
+        System.Windows.Automation.AutomationProperties.SetName(DeleteButton, delete);
+        SelectResults.IsEnabled = Snippets.Items.Count > 1;
+        SelectLabel.Text = L(count > 1 && count == Snippets.Items.Count ? "Manager.KeepOne" : "Manager.SelectAll");
+        SelectResults.ToolTip = SelectLabel.Text + "  ·  Ctrl / Shift";
+        System.Windows.Automation.AutomationProperties.SetName(SelectResults, SelectLabel.Text);
+        string selected = string.Format(L("Trash.Selected"), count);
+        SelectionCount.Text = MoveLabel.Visibility == Visibility.Collapsed ? count.ToString() : selected;
+        string name = $"{selected} · {L("Manager.MoveTo")}";
+        MoveButton.ToolTip = $"{name}  ·  Ctrl / Shift";
+        System.Windows.Automation.AutomationProperties.SetName(MoveButton, name);
+        UpdateBatchBar(count, name, delete);
+    }
+
+    private void OnOrderCategory(object sender, RoutedEventArgs e)
+    {
+        if (!TryLeaveEditor() || !EnsureFreshForWrite() || SelectedCategory is not { } c) return;
+        int from = _cats.IndexOf(c);
+        int to = from + (sender == CategoryUp ? -1 : 1);
+        if (from >= 0 && to >= 0 && to < _cats.Count) OrderCategory(c, from, to);
+    }
+
+    private void OrderCategory(Category dragged, int from, int to)
+    {
+        _cats.RemoveAt(from);
+        _cats.Insert(to, dragged);
+        try
+        {
+            AppState.Current.ReorderCategories(_cats.Select(x => x.Name).ToList());
+            _loadedVersion = AppState.Current.DataVersion;
+        }
+        catch
+        {
+            _cats.Remove(dragged);
+            _cats.Insert(from, dragged);   // reorder didn't persist — restore the shown order
+            AlertSaveFailed();
+        }
+        Categories.Items.Refresh();
+        Categories.SelectedItem = dragged;
+        Categories.ScrollIntoView(dragged);
+        UpdateOrganization();
+    }
+
+    private void OnOrderSnippet(object sender, RoutedEventArgs e)
+    {
+        if (!CanReorder || Snippets.SelectedItems.Count != 1 ||
+            !EnsureFreshForWrite() || SelectedCategory is not { } c || SelectedSnippet is not { } sn) return;
+        int from = c.Snippets.IndexOf(sn);
+        int to = from + (sender == SnippetUp ? -1 : 1);
+        if (from < 0 || to < 0 || to >= c.Snippets.Count) return;
+        ReorderSelection(c, to);
     }
 
     private void OnClosing(object? s, System.ComponentModel.CancelEventArgs e)
@@ -1545,19 +2230,25 @@ public partial class ManagerWindow : Window
         // Deleted snippets (and their image files) are owned by the trash now — its
         // 30-day purge is what finally deletes image files.
         _deleted.Clear();
-        AppState.Current.ApplyCategories(_cats);
-        _loadedVersion = AppState.Current.DataVersion;
         CleanupCreatedImages();
     }
 
-    private void OnOpenTrash(object s, RoutedEventArgs e)
+    private void OnOpenTrash(object sender, RoutedEventArgs e)
     {
         if (!TryLeaveEditor()) return;
         if (!EnsureFreshForWrite()) return;
         if (!PersistDirty()) { AlertSaveFailed(); return; }
-        new TrashDialog { Owner = this }.ShowDialog();
-        Load();   // one disk read: restored snippets should appear immediately
-        AppState.Current.ApplyCategories(_cats);
-        _loadedVersion = AppState.Current.DataVersion;
+        var dialog = new TrashDialog { Owner = this };
+        bool global = _shortcutTab == GlobalTab;
+        if (sender == ReviewDeleted && _deleted.TryPeek(out var batch))
+        {
+            dialog.ReviewBatch(batch.DeletedAt, batch.Rows.Select(r => r.Snippet.Id));
+            dialog.ShowDialog();
+            if (!dialog.RestoreAttempted) return;
+        }
+        else dialog.ShowDialog();
+        ReloadAndPublish();
+        if (global) ShowLibraryTab(GlobalTab);
+        if (dialog.LastRestore is { } result) RevealRestored(result.Id, result.Count);
     }
 }

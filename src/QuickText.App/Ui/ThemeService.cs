@@ -64,5 +64,7 @@ public static class ThemeService
         else if (!light && merged) res.MergedDictionaries.Remove(_light);
 
         Changed?.Invoke();
+        // The native frame is not a DynamicResource: re-assert it on windows that already exist.
+        WindowTheming.ReapplyTitleBarThemes();
     }
 }

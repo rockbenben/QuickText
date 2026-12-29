@@ -1,14 +1,17 @@
-<p align="left">
-  <img src="../../assets/branding/quicktext-256.png" width="72" alt="QuickText">
-</p>
+<img align="right" src="../../assets/branding/quicktext-256.png" width="64" alt="QuickText">
 
 # QuickText
 
-> trình quản lý đoạn văn bản kiêm mở rộng văn bản thường trú ở khay Windows.
+<em>trình quản lý đoạn văn bản kiêm mở rộng văn bản thường trú ở khay Windows.</em>
 
-[⬇ Tải bản mới nhất (Releases)](https://github.com/rockbenben/QuickText/releases/latest) · Windows x64 / ARM64 · Bản di động
+[⬇ Tải bản mới nhất (Releases)](https://github.com/rockbenben/QuickText/releases/latest) · Windows · x64 bộ cài · x64/ARM64 Bản di động
+
+<details>
+<summary>Ngôn ngữ</summary>
 
 [English](../../README.md) · [简体中文](../../README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · **Tiếng Việt** · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md) · [हिन्दी](README.hi.md) · [বাংলা](README.bn.md) · [العربية](README.ar.md) · [Türkçe](README.tr.md)
+
+</details>
 
 ![Gọi bảng tìm kiếm trên bất kỳ cửa sổ nào, gõ vài chữ, đoạn văn bản rơi đúng vị trí con trỏ](../images/quicktext-demo.webp)
 
@@ -17,6 +20,22 @@
 - WPF / .NET 10, exe di động dạng đơn tệp, **không cần tài khoản, ngoại tuyến theo mặc định** — chỉ việc kiểm tra cập nhật tùy chọn mới kết nối GitHub.
 - Dữ liệu là **JSON cục bộ** trong thư mục của riêng bạn — đặt nó vào Dropbox / OneDrive / một NAS để đồng bộ.
 - Giao diện tối và sáng (hoặc theo Windows), **18 ngôn ngữ giao diện** (có phản chiếu phải-sang-trái cho tiếng Ả Rập), thiết lập áp dụng tức thì.
+
+## Xem trong 30 giây
+
+Ở **bất kỳ nơi nào bạn có thể gõ** — chẳng hạn bạn cần email của mình trong một ô chat:
+
+1. **Gọi ra** — nhấn `Ctrl+Shift+8`; bảng điều khiển hiện lên trên cửa sổ đang hoạt động. Thả phím rồi nhấn lại tổ hợp này để ẩn bảng.
+2. **Tìm kiếm** — gõ vài chữ cái; các kết quả khớp được tô sáng. Nó khớp với tên, bính âm (đầy đủ + chữ cái đầu), từ viết tắt, và nội dung. Khi chỉ nội dung khớp, dòng kết quả sẽ hiển thị dòng đã khớp.
+3. **Enter** — email được dán **ngay tại nơi con trỏ của bạn vừa ở**. Xong.
+
+- Không gõ gì để duyệt theo danh mục, với `Gần đây` / `Yêu thích` được ghim lên đầu; những mục bạn dùng nhiều nhất **tự động nổi lên trên cùng**. Danh mục trống hiển thị thông báo trạng thái trống và nút «Thêm mẫu văn bản» để đặt đoạn mới vào đó; các gợi ý dòng ở chân trang không còn hiển thị.
+- `↑↓` di chuyển · `←→` chuyển danh mục · `Alt+1–9` chọn nhanh · nhấp đúp vào đoạn văn bản để gửi · `Esc` để đóng.
+- Nhấn `Ctrl+F` để chọn từ khóa và `Alt+↓` để mở danh sách danh mục. Chỉ danh mục đã chọn được tìm kiếm, kể cả khi tên có dấu cách. Nếu không có kết quả, hãy tìm cùng từ khóa trong mọi danh mục hoặc nhấn `Enter` để tạo đoạn mới trong danh mục đã chọn.
+- Khi duyệt danh mục, nhấn `Ctrl+1` để xem 9 đoạn dùng nhiều nhất hoặc `Ctrl+2` để xem tất cả mục yêu thích. Bấm vào ngôi sao bên cạnh đoạn văn bản hoặc nhấn `Ctrl+D` để thêm vào hoặc bỏ khỏi mục yêu thích.
+- Kết quả trong nội dung hiển thị từ khóa kèm ngữ cảnh. Nhấn `Ctrl+Space` để mở rộng bản xem trước, dùng `Page Up` / `Page Down` để đọc văn bản dài hoặc mở ảnh gốc từ thanh xem trước.
+- Mỗi dòng cho biết thao tác sao chép, dán hoặc dán rồi nhấn Enter. Chân bảng hiển thị thao tác của dòng đang chọn. Nếu không có đích dán, QuickText chỉ sao chép. Bảng đã ghim hiển thị nhanh kết quả.
+- Khi đang soạn chữ, bộ gõ IME xử lý phím `Enter`. Sau khi xác nhận văn bản, nhấn `Enter` để gửi kết quả tìm kiếm đã chọn.
 
 ## Tải xuống
 
@@ -29,6 +48,10 @@
 | `QuickText-<tag>-win-arm64.zip` — Di động | đã kèm |
 | `QuickText-<tag>-win-x64-needs-dotnet10.zip` — Gọn nhẹ | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) |
 | `QuickText-<tag>-win-arm64-needs-dotnet10.zip` — Gọn nhẹ | [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (ARM64) |
+
+Cài đặt mới mặc định dành cho người dùng hiện tại. Khi nâng cấp, phạm vi cài đặt cho người dùng hiện tại hoặc tất cả người dùng được giữ nguyên. [Cách gỡ bản cũ khi máy đã cài cả 1.5.0 và 1.5.1 (tiếng Anh)](../duplicate-install.md#english)
+
+Khi gỡ cài đặt, dữ liệu của bạn được giữ lại và các mục khởi động QuickText trỏ đến bản này sẽ được xóa. Có thể cần xóa thủ công các mục trong hồ sơ của người dùng đã đăng xuất.
 
 `SHA256SUMS.txt` · `certutil -hashfile <file> SHA256` · `gh attestation verify <file> -R rockbenben/QuickText`
 
@@ -48,17 +71,6 @@ Bất cứ nơi nào bạn **gõ đi gõ lại cùng một thứ trên Windows**
 | **Nhân sự / hành chính / pháp lý** | Thông báo nhập việc, thông báo chuẩn, tuyên bố miễn trừ — cục bộ, ngoại tuyến, phù hợp cho nội dung nhạy cảm |
 
 > **Trước khi lưu thứ gì nhạy cảm.** Các đoạn văn bản được lưu dưới dạng **JSON văn bản thuần**, cố ý không mã hoá — để bạn có thể tự đọc, tự so sánh và tự sửa tệp. Dùng cho mẫu và câu chữ soạn sẵn trên máy chỉ mình bạn dùng thì hoàn toàn ổn. Nhưng cũng có nghĩa là số giấy tờ hay mật khẩu để trong đó đều đọc được bởi bất cứ thứ gì đọc được tệp — kể cả chương trình khác chạy dưới tài khoản của bạn, và dịch vụ đồng bộ nếu bạn đặt thư mục vào Dropbox / OneDrive. Bí mật thật sự hãy giao cho trình quản lý mật khẩu, còn QuickText dành cho phần văn bản mà bạn không ngại để lộ.
-
-## Xem trong 30 giây
-
-Ở **bất kỳ nơi nào bạn có thể gõ** — chẳng hạn bạn cần email của mình trong một ô chat:
-
-1. **Gọi ra** — nhấn `Ctrl+Shift+8`; bảng điều khiển hiện lên trên cửa sổ đang hoạt động.
-2. **Tìm kiếm** — gõ vài chữ cái; các kết quả khớp được tô sáng. Nó khớp với tên, bính âm (đầy đủ + chữ cái đầu), từ viết tắt, và nội dung.
-3. **Enter** — email được dán **ngay tại nơi con trỏ của bạn vừa ở**. Xong.
-
-> Không gõ gì để duyệt theo danh mục, với `Gần đây` / `Yêu thích` được ghim lên đầu; những mục bạn dùng nhiều nhất **tự động nổi lên trên cùng**.
-> `↑↓` di chuyển · `←→` chuyển danh mục · `Alt+1–9` chọn nhanh · nhấp đúp để gửi · `Esc` để đóng.
 
 ## Ba cách để dùng nó — chọn cái phù hợp
 
@@ -83,12 +95,15 @@ Chi tiết đầy đủ về từ viết tắt và biến nằm trong phần **C
 
 Nhấp đúp **`QuickText.exe`**; nó nằm trong **khay hệ thống** (không có nút trên thanh tác vụ). Ở **lần chạy đầu tiên** nó:
 
-- đưa vào một **thư viện khởi đầu** nhỏ (hai danh mục, theo **ngôn ngữ giao diện** của bạn) để bạn có thể thử ngay;
+- đưa vào một **thư viện khởi đầu** nhỏ (hai danh mục; nội dung khởi đầu bằng tiếng Anh, tiếng Nhật hoặc tiếng Trung, các ngôn ngữ giao diện khác dùng tiếng Anh) để bạn có thể thử ngay;
 - hiển thị một bong bóng với phím tắt gọi ra — mặc định **`Ctrl+Shift+8`**.
 
-> Các biểu tượng góc trên bên phải của bảng: **＋ Mới** · **Trình quản lý** (mở trình soạn thảo) · **Cài đặt** · **📌 Ghim** (giữ bảng mở sau khi gửi, để phát liên tiếp nhiều đoạn). Nhảy thẳng đến Trình quản lý / Cài đặt mà không phải quay lại khay hệ thống.
+- Các biểu tượng góc trên bên phải của bảng: **＋ Mới** · **Trình quản lý** (mở trình soạn thảo) · **Cài đặt** · **📌 Ghim** (giữ bảng mở sau khi gửi, để phát liên tiếp nhiều đoạn). Nhảy thẳng đến Trình quản lý / Cài đặt mà không phải quay lại khay hệ thống.
+- Nhấn `Ctrl+P` để ghim hoặc bỏ ghim bảng. Khi bảng được ghim, sau khi dùng một đoạn, kết quả vẫn hiển thị và từ khóa được chọn sẵn. Bạn có thể chọn kết quả khác hoặc nhập từ khóa mới. Nhấn `F1` để hiện hoặc ẩn các phím tắt khả dụng.
 
 ## Thêm / chỉnh sửa văn bản của bạn
+
+Trong thùng rác, nhấn `Ctrl+F` để tìm theo tên, nội dung, từ viết tắt hoặc danh mục gốc. Chọn để xem trước văn bản hoặc ảnh. Dùng `Ctrl` hoặc `Shift` để khôi phục nhiều mục về danh mục gốc. Nút dọn thùng rác ẩn khi lọc. `Esc` xóa tìm kiếm.
 
 > Thay hoặc xóa ảnh cũng cần lưu. Ảnh cũ chỉ được dọn sau khi lưu thành công; bỏ thay đổi sẽ giữ ảnh gốc.
 
@@ -96,19 +111,65 @@ Nhấp đúp **`QuickText.exe`**; nó nằm trong **khay hệ thống** (không 
 
 > Nếu lưu thất bại, trình quản lý giữ bản nháp và ở lại đoạn hiện tại. Tìm kiếm tiếp tục dùng nội dung đã lưu thành công gần nhất. Hãy thử lưu lại khi có thể ghi vào tệp. Khi hoàn tác xóa, đoạn được ghi lại trước khi xóa bản sao trong thùng rác. Nếu thất bại, hãy thử Ctrl+Z lại khi có thể ghi vào tệp.
 
-- **Khay → Mở Trình quản lý** — trình soạn thảo đầy đủ: danh mục và đoạn văn bản bên trái, trình soạn thảo bên phải. Thêm/đổi tên/xóa danh mục (với thẻ **7 màu**), chỉnh sửa đoạn văn bản (tên, từ viết tắt, nội dung, hình ảnh). Kéo để sắp xếp lại hoặc chuyển giữa các danh mục; `Ctrl+Z` hoàn tác một thao tác xóa.
+- **Khay → Mở Trình quản lý** — trình soạn thảo đầy đủ: danh mục và đoạn văn bản bên trái, trình soạn thảo bên phải. Thêm/đổi tên/xóa danh mục (với thẻ màu: 6 màu hoặc không màu), chỉnh sửa đoạn văn bản (tên, từ viết tắt, nội dung, hình ảnh). Kéo để sắp xếp lại hoặc chuyển giữa các danh mục; `Ctrl+Z` hoàn tác một thao tác xóa. Đổi tên giữ nguyên vị trí danh mục. Dùng ↑ / ↓ để sắp xếp danh mục hoặc từng đoạn văn bản. Dùng Ctrl hoặc Shift để chọn nhiều đoạn, rồi chọn hoặc tạo danh mục trong menu di chuyển.
 - **Khay → Tạo mới từ clipboard** — tạo một đoạn văn bản mới từ clipboard hiện tại và mở nó trong Trình quản lý để hoàn thiện (nhấn **Lưu** để ghi vào ổ đĩa; đóng Trình quản lý sẽ hỏi bạn muốn lưu hay hủy).
-- **Tạo trong bảng** — gõ nội dung vào ô tìm kiếm và nhấn `Ctrl+N` để lưu thành đoạn mới (văn bản đó trở thành nội dung; `@danh mục …` xếp nó vào danh mục đó) và nhảy đến Trình quản lý để hoàn thiện (`Ctrl+E` chỉnh sửa mục đang chọn).
+- **Tạo trong bảng** — gõ nội dung vào ô tìm kiếm và nhấn `Ctrl+N` để lưu thành đoạn mới (văn bản đó trở thành nội dung; `@Inbox …` xếp nó vào danh mục Inbox, kể cả khi danh mục còn trống) và nhảy đến Trình quản lý để hoàn thiện (`Ctrl+E` chỉnh sửa mục đang chọn).
 
 > **Văn bản dài / mã**: nút `⤢` phía trên nội dung sẽ mở nó trong một trình soạn thảo gần như toàn màn hình (hoặc nhấn `Ctrl+Shift+Enter` trong nội dung); `Esc` hoặc "Xong" kết thúc phiên chỉnh sửa; nếu có thay đổi, nó sẽ hỏi lưu hay bỏ trước. Khi đánh dấu "Bật trình giữ chỗ {biến}", các token được **tô màu theo loại** — biến màu xanh lơ, token tự động như `{date}` màu hổ phách, `{snippet:x}` màu tím, `{cursor}` màu xanh lơ nét đứt — trong khi tên đoạn văn bản gõ sai, định dạng ngày không hợp lệ hoặc dấu ngoặc nhọn chưa đóng sẽ nhận một **đường gạch chân sóng màu đỏ** mà bạn có thể di chuột qua để xem lý do. Tất cả những thứ đó được dán **nguyên văn** khi gửi, điều mà trước đây chỉ có thể phát hiện được sau khi đã dán nhầm. Di chuột qua một token ngày cũng hiển thị bản xem trước giá trị đã được giải quyết của nó. Với mã, hãy để hộp kiểm chưa đánh dấu: việc tô màu bị tắt hoàn toàn, nên một nội dung đầy `{}` vẫn im lặng, và thanh trạng thái chỉ ghi chú có bao nhiêu token sẽ được xuất nguyên trạng. Cũng có thêm: **Enter giữ nguyên thụt lề** và **`Tab` thụt lề cả một vùng chọn nhiều dòng**.
+>
+> Nhấn `Ctrl+Shift+F` trong nội dung của trình quản lý hoặc `Ctrl+F` trong trình soạn thảo mở rộng để tìm. Dùng `Enter` và `Shift+Enter` để chuyển giữa các kết quả. `Esc` đóng thanh tìm kiếm trước. Khi bật biến, bạn có thể chèn hoặc chuyển đến chỗ giữ chỗ tiếp theo từ thanh dưới cùng.
+>
+> Thả ảnh vào trình soạn thảo hoặc dùng tệp hay bảng tạm để thêm hoặc thay ảnh. Nhấp vào ảnh để xem vừa cửa sổ hoặc ở mức 100%. Xóa ảnh vẫn giữ văn bản.
 >
 > Cửa sổ phóng to **luôn hiển thị số dòng**, và phần chân của nó cung cấp bộ chọn **định dạng mã** — JSON, YAML, XML, HTML, Markdown, SQL, Python, JavaScript/TypeScript, C#, Java, PowerShell, Shell và INI, tổng cộng 13 loại — giúp tô sáng cú pháp cho nội dung và được ghi nhớ theo từng đoạn văn bản. **Văn bản được lưu trữ vẫn giữ nguyên dạng thuần và những gì được dán không thay đổi.** Việc tô màu trình giữ chỗ tô nền, còn tô sáng cú pháp tô màu ký tự, nên hai thứ này không bao giờ xung đột: một nội dung JSON có chứa `{variables}` sẽ hiển thị đồng thời cả cấu trúc lẫn các biến của nó.
 
 ## Trình giữ chỗ (một mẫu, nhiều tình huống) · bật tùy chọn theo từng đoạn
 
+Bắt đầu từ ô trống đầu tiên. Dùng `Tab` để chuyển ô hoặc nhảy đến ô trống tiếp theo. Giá trị lần trước được ưu tiên. Nhấp mũi tên hoặc nhấn `Ctrl+D` để khôi phục mặc định. Có thể tự nhập trong danh sách hoặc để trống.
+
+Nhấn `Ctrl+K` để tìm danh mục trong trình quản lý. Chọn bằng ↑ / ↓, chuyển bằng `Enter` và xóa tìm kiếm bằng `Esc`. Bản nháp và lựa chọn được giữ khi tìm. **Chuyển đến đây** di chuyển các đoạn đã chọn vào danh mục đó. Dùng **…** hoặc nhấp chuột phải để đổi tên, màu, thứ tự hoặc xóa danh mục.
+
+Trong trình quản lý, nhấn `Ctrl+3` để tìm trong mọi danh mục theo tên, chữ viết tắt, nội dung hoặc tên danh mục. Bạn có thể kết hợp bộ lọc nâng cao. Nhấp vào kết quả hoặc nhấn `Enter` để mở trong danh mục gốc. Dùng các nút trên dòng để thêm riêng đoạn đó vào mục yêu thích hoặc di chuyển nó. `Ctrl+3` khôi phục từ khóa gần nhất.
+
+Trong tất cả danh mục, nhóm kết quả theo danh mục để duyệt theo thứ tự thư viện. Chọn tất cả cạnh tiêu đề nhóm chỉ đánh dấu kết quả của nhóm đó. Nhấp vào số lần dùng hoặc thời gian sửa để xem trước các đoạn thường dùng hoặc mới sửa. Nhấp lại để đảo thứ tự. Tắt nhóm để sắp xếp chung mọi kết quả mà không thay đổi thứ tự đã lưu.
+
+Nhấp tiêu đề để thu gọn hoặc mở rộng nhóm, hoặc dùng nút trên cùng cho mọi nhóm. Thu gọn sẽ bỏ chọn các mục trong nhóm. Chọn tất cả chỉ áp dụng cho các nhóm đang mở. Nhấn `Ctrl+G`, nhập một phần tên danh mục rồi chọn bằng ↑ / ↓. `Enter` mở nhóm và chuyển đến kết quả đầu tiên. `Esc` quay lại mà không thay đổi tìm kiếm hay thứ tự.
+
+Nhấp chuột phải vào một kết quả để xem trước, sửa, định vị, đổi trạng thái yêu thích hoặc di chuyển riêng đoạn đó dù đã chọn nhiều đoạn. Bút chì dưới ngôi sao mở trình sửa nhanh.
+
+Kéo tiêu đề hoặc nội dung vào danh mục đích. Kéo một kết quả đã chọn sẽ di chuyển tất cả kết quả đã chọn, nếu không chỉ kết quả đó được di chuyển. Danh mục được tô sáng hiển thị số lượng trước và sau. Nhấn `Esc` để hủy.
+
+Thanh di chuyển chỉ đếm các đoạn thực sự được chuyển. Mở rộng để xem danh mục và vị trí ban đầu. Dùng **Hoàn tác di chuyển** hoặc `Ctrl+Z` trong danh sách kết quả trước khi đóng thanh, chuyển lần nữa, xóa, tải lại hoặc đóng trình quản lý. Danh mục mới vẫn được giữ.
+
+Nhấn `F1` trong ô tìm kiếm hoặc danh sách kết quả để xem phím tắt. `Ctrl+Shift+G` bật tắt nhóm, `Ctrl+↑ / ↓` mở nhóm liền kề và `Ctrl+Enter` bật tắt dấu chọn. `Ctrl+Shift+A` chọn mọi kết quả đang mở, `Ctrl+Shift+D` đổi trạng thái yêu thích và `Ctrl+M` di chuyển mục đã chọn. `F6` chuyển giữa ô tìm kiếm và danh sách. Trong danh sách dùng `Space` để chọn, `Ctrl+A` để chọn tất cả và `Delete` để xác nhận xóa. Trong danh sách, `Shift+↑ / ↓` mở rộng hoặc thu hẹp vùng chọn.
+
+Nhấp vào biểu tượng xem trước hoặc nhấn `Ctrl+Space` trong ô tìm kiếm để xem toàn bộ văn bản hoặc ảnh. Dùng `F2` để chỉnh sửa, `Ctrl+PageUp` / `Ctrl+PageDown` để chuyển kết quả, `Ctrl+S` để lưu và `Esc` để quay lại. Các đoạn không còn khớp sau khi sửa sẽ biến mất khỏi kết quả.
+
+Đánh dấu từng kết quả hoặc chọn tất cả kết quả hiện tại. Di chuột lên số mục đã chọn để xem danh mục gốc. Dùng thanh dưới để di chuyển, thêm vào yêu thích hoặc bỏ yêu thích nếu tất cả đều đã được đánh dấu sao. Các mục bị bộ lọc ẩn sẽ được bỏ chọn. Khi di chuyển, các mục đã ở đích sẽ được bỏ qua.
+
+Kiểm tra tên và số lượng theo danh mục trước khi xóa. Hoàn tác xóa sẽ đưa cả nhóm về đúng vị trí trong danh mục gốc. Khôi phục… chỉ hiển thị nhóm vừa xóa để bạn đưa các đoạn đã chọn về danh mục gốc. Các đoạn khác vẫn ở trong thùng rác.
+
+Nhấn sao trong trình quản lý để bật hoặc tắt yêu thích. Nhấp chuột phải để thêm các mục đã chọn hoặc bỏ nếu tất cả đã được đánh dấu. `Ctrl+1` hiển thị chín đoạn dùng nhiều nhất và `Ctrl+2` hiển thị mọi mục yêu thích. Tìm theo danh mục, tên, từ viết tắt hoặc nội dung rồi nhấn kết quả để mở danh mục gốc. `Esc` xóa tìm kiếm, nhấn lần nữa để về danh mục.
+
+Mở bộ lọc nâng cao bằng `Ctrl+Shift+L` để kết hợp từ khóa với loại, trạng thái yêu thích và mức sử dụng. Kiểm tra số lượng rồi nhấn `Enter` để xem kết quả hoặc `Esc` để hủy. Dấu × xóa bộ lọc và giữ từ khóa. Danh mục, mục gần đây và yêu thích có bộ lọc riêng trong cửa sổ này. Bộ lọc không dùng trong 30 ngày loại trừ các đoạn chưa từng dùng.
+
+Trong trình quản lý, **Sắp xếp** áp dụng cho danh mục, mục gần đây và yêu thích. Chọn số lần dùng, lần dùng cuối hoặc thời gian sửa đổi để hiện giá trị trên mỗi dòng. Mở lại menu để đổi chiều. Chỉ thứ tự hiển thị trong cửa sổ này thay đổi. Bạn vẫn có thể di chuyển giữa các danh mục. Để sắp xếp thủ công, hãy về thứ tự mặc định và xóa bộ lọc.
+
+Trong trình quản lý, nhấn `Ctrl+N` để tạo, `Ctrl+D` để nhân bản và `F2` để đổi tên. Bản sao nằm ngay sau bản gốc, giữ nội dung và cài đặt đầu ra nhưng để trống từ viết tắt. Nếu trùng tên, bạn có thể chọn tên gợi ý hoặc giữ tên đã nhập.
+
+Đánh dấu nhiều đoạn. Nhấp vào số mục đã chọn để xem danh sách và bỏ chọn từng mục. Chọn danh mục đích để di chuyển hoặc kiểm tra danh mục nguồn, số lượng và tên trước khi đưa vào thùng rác. Nút × trên thanh chỉ giữ lại đoạn đang chỉnh sửa trong vùng chọn.
+
+Sau khi xóa, danh mục và tên xuất hiện dưới trình soạn thảo. Nhấp **Hoàn tác** hoặc nhấn `Ctrl+Z` bên ngoài ô văn bản để khôi phục toàn bộ nhóm vừa xóa. Dùng biểu tượng thùng rác bên cạnh để tìm các mục cũ hơn. Khi đóng thùng rác, đoạn đầu tiên của nhóm vừa khôi phục sẽ được chọn.
+
+Kéo tay nắm sáu chấm vào nửa trên hoặc dưới của hàng để chèn trước hoặc sau. Đường kẻ và tiêu đề cho biết vị trí. Thả hàng đã chọn vào danh mục được tô sáng hoặc kết quả tìm danh mục để di chuyển các mục theo thứ tự danh sách. Xóa bộ lọc đoạn để sắp xếp.
+
 Trong trình quản lý, Ctrl+S lưu và Ctrl+F chọn văn bản bộ lọc. Bộ lọc chỉ tìm trong danh mục hiện tại; xóa bộ lọc vẫn giữ nhiều mục đã chọn và bản nháp. Chỉ báo chưa lưu còn hiển thị đến khi lưu hoặc bỏ thay đổi, kể cả khi lưu thất bại.
 
-Danh sách trình quản lý hiển thị dòng đầu của nội dung. Dùng × để xóa tìm kiếm trong bảng hoặc bộ lọc của trình quản lý; xóa bộ lọc vẫn giữ bản nháp đang sửa. Danh mục và các đoạn văn bản chia sẻ chiều cao có sẵn, các nút ảnh tự xuống dòng trong cửa sổ hẹp.
+Phần đầu hiển thị danh mục, tên và vị trí. Dùng nút mũi tên hoặc `Ctrl+PageUp` và `Ctrl+PageDown` để duyệt kết quả đã lọc. Xem các trường đã sửa bên cạnh nút lưu. Khi chuyển mục, bạn có thể lưu, bỏ thay đổi hoặc hủy chuyển.
+
+Danh sách trong trình quản lý hiển thị dòng đầu của nội dung và cụm viết tắt kèm tiền tố nếu có. Dùng × để xóa tìm kiếm trong bảng hoặc bộ lọc của trình quản lý; xóa bộ lọc vẫn giữ bản nháp đang sửa. Danh mục và các đoạn văn bản chia sẻ chiều cao có sẵn, các nút ảnh tự xuống dòng trong cửa sổ hẹp.
+
+Giới hạn tìm kiếm theo tên, nội dung hoặc chữ viết tắt. Bản xem trước hiển thị đoạn khớp trong nội dung. Bạn có thể chọn tất cả kết quả hiện tại hoặc chỉ giữ một mục. Nhấn `Esc` trong ô tìm kiếm để xóa từ khóa.
 
 Trình giữ chỗ là một **công tắc theo từng đoạn**: đánh dấu "**Bật trình giữ chỗ {biến}**" trong trình soạn thảo của Trình quản lý và các token bên dưới sẽ được giải quyết khi gửi; **để không đánh dấu (mặc định), nội dung được gửi nguyên văn** — mã, script và JSON đầy `{...}` nguyên văn không bao giờ bị phân tích sai hoặc bị hỏi.
 
@@ -133,7 +194,7 @@ Ví dụ: một chữ ký `Best regards,\n{name}` (với trình giữ chỗ đư
 
 Gán cho một đoạn văn bản một **từ viết tắt** để mở rộng nó trực tiếp trong bất kỳ ô nhập liệu nào. **Tiền tố kích hoạt** được đặt một lần trong Cài đặt (mặc định `;`):
 
-1. Trong Trình quản lý, chỉ gõ **bản thân từ viết tắt** — ví dụ `sig` cho chữ ký của bạn. Tiền tố được thêm tự động (đừng gõ lại nó); trường hiển thị tiền tố hiện tại `;` ở phía trước.
+1. Trong Trình quản lý, chỉ gõ **bản thân từ viết tắt** — ví dụ `sig` cho chữ ký của bạn. Tiền tố được thêm tự động (đừng gõ lại nó); trường hiển thị tiền tố hiện tại `;` ở phía trước. Xem trước tiền tố trong cài đặt. Nhấp vào số xung đột bên cạnh bộ lọc để tìm từ viết tắt trùng lặp trong mọi danh mục. Lưu sau khi áp dụng gợi ý.
 2. Trong bất kỳ ô nhập liệu nào gõ **`;sig`** (= tiền tố + từ viết tắt) rồi **Space / Tab / Enter** → nó xóa `;sig` và mở rộng nội dung (một `{placeholder}` sẽ hỏi trước nếu đoạn đó có trình giữ chỗ được bật).
 3. **Gõ nhầm?** Nhấn **Backspace ngay sau** khi mở rộng để hoàn nguyên nó về `;sig` (cùng cửa sổ, trong vòng 5 giây).
 
@@ -145,14 +206,15 @@ Khi bật từ viết tắt, bạn vẫn có thể gõ bình thường các ký 
 
 ## Đầu ra & cài đặt thông dụng (Khay → Cài đặt)
 
-Chọn danh mục trong thanh bên để chỉnh cài đặt. Các thay đổi chưa lưu được giữ lại khi chuyển danh mục. Có thể đổi kích thước cửa sổ; trên màn hình thấp, nội dung cuộn còn nút Lưu luôn hiển thị. Dùng phím mũi tên trong thanh bên hoặc Ctrl+Tab để chuyển danh mục.
+Thanh bên liệt kê các cài đặt thường dùng dưới mỗi danh mục. Nếu cửa sổ không đủ cao, hãy di chuột lên danh mục để xem. Các thay đổi chưa lưu được giữ lại khi chuyển danh mục. Có thể đổi kích thước cửa sổ; trên màn hình thấp, nội dung cuộn còn nút Lưu luôn hiển thị. Dùng phím mũi tên trong thanh bên hoặc Ctrl+Tab để chuyển danh mục.
 
 > Chỉ sao chép vào bảng nhớ tạm cũng áp dụng cho viết tắt. Chuyển cửa sổ khi xuất sẽ hủy các phím còn chờ. Tự khởi động nâng quyền yêu cầu tài khoản quản trị viên. Khi bật có thể cần xác nhận UAC từ cùng tài khoản. Tác vụ vẫn được lưu trên máy này trong chế độ di động.
 
-- **Đầu ra** — mặc định "dán vào ứng dụng đang hoạt động"; hoặc "chỉ sao chép vào clipboard" (bạn dán bằng `Ctrl+V`). Tùy chọn: nhấn Enter sau khi dán, nhấp một lần để gửi, “Giữ nguyên bộ nhớ tạm của tôi” (khôi phục mặc định tắt — các ứng dụng đọc clipboard chậm có thể dán ra nội dung cũ). **Mỗi đoạn văn bản có thể ghi đè điều này** (Trình quản lý → Đầu ra: theo toàn cục / dán / dán + Enter / chỉ sao chép) — câu chat tự động gửi, đoạn mã thì không bao giờ.
+- **Đầu ra** Chọn dán trực tiếp (mặc định), chỉ sao chép (dán bằng `Ctrl+V`) hoặc dán rồi nhấn Enter. Enter chung chỉ áp dụng cho bảng tìm kiếm. Nếu đặt riêng cho một đoạn trong trình quản lý, Enter cũng áp dụng cho từ viết tắt. Dấu vị trí con trỏ đang hoạt động sẽ chặn Enter. Nhấp một lần và khôi phục bảng tạm là hai tùy chọn độc lập.
 - **Vị trí bảng** — theo cửa sổ đang hoạt động (mặc định) / theo con trỏ văn bản / ghi nhớ vị trí lần trước.
 - **Phương thức gọi ra (chọn một)** — ① **tổ hợp phím**: nhấp vào ô và nhấn một tổ hợp mới (phím thông thường cần `Ctrl`/`Alt`/`Shift`/`Win`; phím chức năng **`F1`–`F24` dùng độc lập được**); hoặc ② **gõ nhẹ một phím bổ trợ**: **gõ một hoặc hai lần một phím bổ trợ** (ví dụ `Ctrl` phải, `Shift` phải) để gọi ra (một phím bổ trợ đơn lẻ không thể là phím tắt thông thường, nên nó được phát hiện qua thao tác gõ nhẹ). Chọn gõ nhẹ sẽ tắt tổ hợp — hai cái loại trừ lẫn nhau, nên luôn rõ cái nào đang hoạt động.
-- **Phím tắt thu thập** — tổ hợp thứ hai tùy chọn giúp **lặng lẽ lưu clipboard thành một đoạn văn bản mới** (phản hồi bằng bong bóng, không có cửa sổ).
+  Nhấp vào ô phím tắt để ghi, nhấn `Esc` để hủy. Bạn có thể khôi phục phím gọi mặc định hoặc xóa phím thu thập nhanh. Khi xung đột, hãy thử phím khác hoặc sửa phím đã gán rồi lưu.
+- **Phím tắt thu thập** — tổ hợp thứ hai tùy chọn giúp **lặng lẽ lưu clipboard thành một đoạn văn bản mới** (phản hồi bằng bong bóng, không có cửa sổ). Trong menu khay hệ thống, chọn **Lưu ngay văn bản từ bộ nhớ tạm** để lưu trực tiếp hoặc **Tạo từ bộ nhớ tạm…** để chỉnh sửa trước.
 - **Thư mục dữ liệu** — trỏ nó vào một ổ đĩa đồng bộ; **xuất / nhập bản sao lưu** (zip, được kiểm tra với xác nhận ghi đè); **tự động sao lưu** hàng ngày về máy này (giữ 10 bản mới nhất, truy cập thư mục bằng một cú nhấp).
 - **Ngôn ngữ** — **18 ngôn ngữ**: English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Español · Português · Français · Deutsch · Italiano · Русский · Tiếng Việt · ไทย · Bahasa Indonesia · हिन्दी · বাংলা · العربية (RTL) · Türkçe, chuyển đổi tức thì. **Khởi động cùng Windows** tùy chọn, kể cả **khởi động với quyền quản trị khi đăng nhập** (phê duyệt UAC một lần khi bật, sau đó không hỏi lại).
 - **Giao diện** — tối (mặc định) / sáng / theo Windows, áp dụng ngay khi chọn, không cần khởi động lại.
@@ -160,11 +222,13 @@ Chọn danh mục trong thanh bên để chỉnh cài đặt. Các thay đổi c
 
 ## Bảng tra cứu nhanh phím tắt
 
+Menu khay hệ thống hiển thị phím tắt đã đặt. Nhấp chuột phải vào kết quả để sao chép, thêm vào yêu thích, sửa hoặc tạo đoạn văn bản. Trong trình quản lý, nhấp chuột phải để nhân bản một mục hoặc di chuyển hay xóa các mục đã chọn.
+
 | Hành động                           | Phím                                                         |
 | ----------------------------------- | ------------------------------------------------------------ |
 | Gọi ra / đóng bảng                  | `Ctrl+Shift+8` (có thể cấu hình) / `Esc`                     |
 | Chọn / chuyển danh mục / chọn nhanh | `↑↓` / `←→` / `Alt+1–9`                                      |
-| Gửi                                 | `Enter` hoặc nhấp đúp (nhấp một lần tùy chọn)                |
+| Gửi                                 | `Enter` hoặc nhấp đúp vào đoạn văn bản (nhấp một lần tùy chọn)                |
 | Yêu thích / bỏ yêu thích            | `Ctrl+D`                                                     |
 | Tạo / chỉnh sửa trong bảng          | `Ctrl+N` / `Ctrl+E`                                          |
 | Xem trước: mở rộng / thu gọn        | `Ctrl+Space` (khi có xem trước)                              |
@@ -180,12 +244,14 @@ Chọn danh mục trong thanh bên để chỉnh cài đặt. Các thay đổi c
 - **Nội dung**: văn bản thuần (nhiều dòng, ký tự đặc biệt, emoji không mất mát), trình giữ chỗ (giá trị mặc định / danh sách lựa chọn / lồng đoạn văn bản / định dạng ngày tùy chỉnh / uuid / random — **bật tùy chọn theo từng đoạn**), **hình ảnh** (từ clipboard hoặc tệp, được dán dưới dạng hình ảnh khi gửi; **hình ảnh cũng có thể có từ viết tắt** — gõ từ viết tắt, được hình ảnh).
 - **Từ viết tắt**: kích hoạt bằng dấu kết thúc, hỏi biến, hoàn tác một cú nhấn, sửa lỗi gõ bằng Backspace, không phân biệt hoa thường, giữ dấu phím chết, nhấp phá vỡ token, cảnh báo trùng lặp, danh sách đen theo ứng dụng, **tạm dừng bằng một cú nhấp trên khay hệ thống**.
 - **Đầu ra**: dán trực tiếp / chỉ sao chép; tùy chọn tự động Enter, khôi phục clipboard, nhấp một lần để gửi; **ghi đè đầu ra theo từng đoạn**; phím tắt thu thập (clipboard → đoạn văn bản trong một cú nhấn).
-- **Trình quản lý**: **trình soạn thảo nội dung rộng rãi** (`⤢ Phóng to` mở nó trong cửa sổ riêng; thay đổi chưa lưu luôn được hỏi lại — khi đóng cửa sổ và khi chuyển sang mục khác), **tô màu trình giữ chỗ** (tô theo loại; tham chiếu đoạn văn bản không tồn tại / định dạng ngày không hợp lệ / dấu ngoặc nhọn chưa đóng được gạch chân sóng đỏ kèm lý do khi di chuột qua; không có gì được tô màu khi trình giữ chỗ tắt — thay vào đó thanh trạng thái sẽ thông báo), **thân thiện với mã** (cửa sổ phóng to luôn hiển thị số dòng và cung cấp 13 định dạng mã để tô sáng cú pháp; Enter giữ nguyên thụt lề, `Tab` thụt lề một vùng chọn nhiều dòng, chế độ không ngắt dòng), 7 màu danh mục, kéo sắp xếp lại / chuyển, **chọn nhiều để chuyển / xóa hàng loạt** (chọn bằng Ctrl / Shift, rồi nhấp chuột phải), hoàn tác xóa, **thùng rác (khôi phục trong 30 ngày, có xem trước nội dung)**, cảnh báo trùng từ viết tắt, thống kê sử dụng, phản hồi khi lưu.
+- **Trình quản lý**: **trình soạn thảo nội dung rộng rãi** (`⤢ Phóng to` mở nó trong cửa sổ riêng; thay đổi chưa lưu luôn được hỏi lại — khi đóng cửa sổ và khi chuyển sang mục khác), **tô màu trình giữ chỗ** (tô theo loại; tham chiếu đoạn văn bản không tồn tại / định dạng ngày không hợp lệ / dấu ngoặc nhọn chưa đóng được gạch chân sóng đỏ kèm lý do khi di chuột qua; không có gì được tô màu khi trình giữ chỗ tắt — thay vào đó thanh trạng thái sẽ thông báo), **thân thiện với mã** (cửa sổ phóng to luôn hiển thị số dòng và cung cấp 13 định dạng mã để tô sáng cú pháp; Enter giữ nguyên thụt lề, `Tab` thụt lề một vùng chọn nhiều dòng, chế độ không ngắt dòng), màu danh mục (6 màu hoặc không màu), kéo sắp xếp lại / chuyển, **chọn nhiều để chuyển / xóa hàng loạt** (chọn bằng Ctrl / Shift, rồi nhấp chuột phải), hoàn tác xóa, **thùng rác (khôi phục trong 30 ngày, có xem trước nội dung)**, cảnh báo trùng từ viết tắt, thống kê sử dụng, phản hồi khi lưu.
 - **Dữ liệu**: JSON cục bộ, tải lại nóng (tự động hợp nhất chỉnh sửa từ bên ngoài / đồng bộ), thông báo xung đột đồng bộ, xuất / nhập bản sao lưu, **tự động sao lưu hàng ngày (giữ 10 bản)**, khởi động cùng Windows (tùy chọn với quyền quản trị).
 - **Bản địa hóa**: **18 ngôn ngữ giao diện** (Tiếng Trung Giản thể / Phồn thể, English, 日本語, 한국어, Español, Français, Deutsch, Русский, العربية …) với **phản chiếu phải-sang-trái cho tiếng Ả Rập**, chuyển đổi trực tiếp trong Cài đặt. Giao diện tối và sáng (hoặc theo Windows), cũng đổi ngay.
 - **Độ bền bỉ**: một phiên bản duy nhất (lần khởi động thứ hai sẽ gọi bảng tìm kiếm ra thay vì cài đặt hook trùng lặp); CI chạy các bài kiểm thử cộng với kiểm tra nhanh cửa sổ ở mỗi lần push và xuất bản bộ cài x64 và bốn ZIP di động (x64/ARM64, có hoặc không kèm môi trường chạy) trên các thẻ `v*`.
 
 ## Dữ liệu & đồng bộ
+
+Trong Cài đặt → Dữ liệu, chọn bản sao theo ngày và kích thước. Để di chuyển, xuất ZIP ra ngoài thư viện, lưu thư mục mới rồi nhập. Kiểm tra nội dung và đích trước khi ghi đè.
 
 > Không ghi khi chỉ mục không đọc được. Nhập sẽ kiểm tra danh mục và ảnh; xuất thất bại giữ bản sao lưu cũ. Đổi thư mục thất bại giữ đường dẫn cũ.
 
@@ -199,10 +265,10 @@ Thư mục dữ liệu (mặc định `Documents\QuickText`, có thể thay đ�
   └─ images/           # image files for image snippets
 ```
 
-- `Snippet`: `{ id, name, abbr, body, useVariables, outputMode, imagePath?, codeFormat?, updatedAt }`.
+- `Snippet`: `{ Id, Name, Abbr, Body, UseVariables, OutputMode, ImagePath, CodeFormat?, UpdatedAt }` (`IsImage` được suy ra từ `ImagePath` và cũng được ghi; khóa được đọc không phân biệt hoa thường).
 - **Ghi nguyên tử** (`*.tmp` → `File.Replace`) để việc đồng bộ không bao giờ đọc một tệp ghi dở; tải lại nóng bằng `FileSystemWatcher` (được gộp lại), với một cơ chế bảo vệ chống tự-ghi.
 - Trạng thái cục bộ của máy nằm **ngoài thư mục đồng bộ**: cài đặt trong `%APPDATA%\QuickText\settings.json`, số lượt dùng / mục yêu thích trong `%APPDATA%\QuickText\usage.stats` (chúng thay đổi mỗi lần gửi và sẽ xung đột giữa các máy), tự động sao lưu hàng ngày trong `%APPDATA%\QuickText\backups\`.
-- **Chế độ di động** (không để lại dấu vết / USB): bật nó ở **Cài đặt → Dữ liệu → Chế độ di động** — nó đặt một tệp đánh dấu `QuickText.portable` cạnh `QuickText.exe` và **áp dụng ở lần khởi động lại tiếp theo** (lần khởi động di động đầu tiên mang theo cài đặt và số lượt dùng của bạn, nên bạn không phải cấu hình lại). Cài đặt, số lượt dùng, bản sao lưu và thư viện mặc định khi đó nằm dưới `<exe folder>\Data\` thay vì `%APPDATA%` / Documents, và "khởi động cùng Windows" dùng một shortcut trong thư mục Startup thay vì registry — nên toàn bộ công cụ di chuyển được trên một chiếc USB và không để lại gì trên máy chủ. Ứng dụng phải nằm ở một vị trí có thể ghi (một chiếc USB, không phải `Program Files`); **thư viện văn bản di chuyển qua Xuất / Nhập bản sao lưu**. Khởi động-cùng-Windows được theo dõi theo từng chế độ, nên hãy đánh dấu lại nó ở chế độ mới sau khi chuyển đổi nếu bạn muốn. Ngoại lệ duy nhất của lời hứa không để lại gì trên máy chủ là **"khởi động với quyền quản trị khi đăng nhập"**: tác vụ đăng nhập luôn nằm trong Task Scheduler của máy đó, kể cả ở chế độ di động. Để tắt nó cho bố cục đã cài đặt ở trên (lựa chọn đúng khi thư mục dữ liệu là một ổ đĩa đồng bộ).<br>_(Nó bắt buộc phải là một tệp đánh dấu, không phải một cài đặt thông thường — nó quyết định bản thân `settings.json` nằm ở đâu; công tắc chỉ có hiệu lực ở lần khởi động tiếp theo, không bao giờ làm gián đoạn phiên hiện tại.)_
+- **Lưu dữ liệu cạnh ứng dụng** — **Cài đặt → Lưu dữ liệu cạnh ứng dụng** — nó đặt một tệp đánh dấu `QuickText.portable` cạnh `QuickText.exe` và **áp dụng ở lần khởi động lại tiếp theo** (lần khởi động di động đầu tiên mang theo cài đặt và số lượt dùng của bạn, nên bạn không phải cấu hình lại). Cài đặt, số lượt dùng, bản sao lưu và thư viện mặc định khi đó nằm dưới `<exe folder>\Data\`. Bản cài đặt dùng mục Run của người dùng hiện tại, còn ZIP di động dùng lối tắt trong thư mục Startup. Khởi động với quyền quản trị dùng tác vụ đăng nhập cục bộ của cùng tài khoản. Sau khi di chuyển ứng dụng, hãy sửa khởi động tự động trong cài đặt.
 
 ## Thương hiệu
 

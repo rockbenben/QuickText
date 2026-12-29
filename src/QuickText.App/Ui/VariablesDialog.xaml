@@ -3,51 +3,141 @@
      screen this app supports (1366x768 at 150% scaling ≈ 464 DIP). -->
 <Window x:Class="QuickText.App.Ui.VariablesDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:ui="clr-namespace:QuickText.App.Ui"
+        xmlns:app="clr-namespace:QuickText.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="420" SizeToContent="Height" ResizeMode="NoResize" MaxHeight="464"
+        Width="464" SizeToContent="Height" ResizeMode="NoResize" MaxHeight="464"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="False" Topmost="True"
         Background="{DynamicResource Brush.WinBg}" FontFamily="{StaticResource Font.Ui}">
-    <!-- Grid with a * row, not a StackPanel: this window is SizeToContent="Height" NoResize and one
-         row is added per {variable}, so a snippet with enough of them (they also accumulate across
-         three levels of {snippet:x} nesting) grew the window straight off the bottom of a 1366x768
-         laptop — taking the OK button with it, on a dialog that can neither be resized nor scrolled.
-         The field list now scrolls and CapHeightToMonitor bounds the window; the title and buttons
-         stay put. -->
-    <Grid Margin="24,20,24,20">
+    <Window.Resources>
+        <ui:VariableChoiceConverter x:Key="VariableChoice"/>
+    </Window.Resources>
+    <Grid Margin="14">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" x:Name="TitleText" Foreground="{DynamicResource Brush.TextPrimary}"
-                   FontSize="15" FontWeight="SemiBold" Margin="0,0,0,16"/>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-        <ItemsControl x:Name="Fields">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <StackPanel Margin="0,0,0,12">
-                        <!-- The name as the author wrote it, without the braces: those are template
-                             syntax, and the dialog title already says these are variables. Not
-                             capitalised either — the names are user-authored and often not Latin. -->
-                        <TextBlock Text="{Binding Name}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource DarkTextBox}" FontSize="14"
-                                 Visibility="{Binding TextBoxVis}"/>
-                        <ComboBox IsEditable="True" FontSize="14" Style="{StaticResource DarkComboBox}"
-                                  ItemsSource="{Binding Options}"
-                                  Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                  Visibility="{Binding ComboVis}"/>
-                    </StackPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        </ScrollViewer>
-        <!-- WrapPanel for the same reason as AppDialog: 420 DIP minus margins leaves 372 for two
-             buttons whose labels grow in translation. -->
-        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,-8">
-            <Button x:Name="CancelButton" Style="{StaticResource DarkButton}" MinWidth="84" Padding="16,7" Margin="0,0,10,8"
-                    IsCancel="True" Click="OnCancel"/>
-            <Button x:Name="OkButton" Style="{StaticResource DarkButtonPrimary}" MinWidth="84" Padding="16,7" Margin="0,0,0,8" Click="OnOk" IsDefault="True"/>
-        </WrapPanel>
+        <Border Style="{StaticResource SetCard}" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel MinHeight="26" Margin="0,0,0,12">
+                    <Button x:Name="NextEmpty" DockPanel.Dock="Right" Style="{StaticResource DarkButton}"
+                            Padding="9,4" FontSize="12" Click="OnNextEmpty" Visibility="Collapsed"
+                            Content="{Binding [Variables.NextEmpty], Source={x:Static app:LocProxy.Instance}}"/>
+                    <Grid HorizontalAlignment="Left" Margin="0,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
+                                   Margin="0,0,10,0" Foreground="{DynamicResource Brush.Accent}"/>
+                        <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource SetHeader}" VerticalAlignment="Center"
+                                   Margin="0" TextWrapping="Wrap"/>
+                        <Border Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0"
+                                Background="{DynamicResource Brush.AbbrBg}" CornerRadius="6" Padding="7,2"
+                                ToolTip="{Binding [Variables.Filled], Source={x:Static app:LocProxy.Instance}}">
+                            <TextBlock x:Name="Progress" FontSize="12" FlowDirection="LeftToRight"
+                                       AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Brush.AbbrText}"/>
+                        </Border>
+                    </Grid>
+                </DockPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl x:Name="Fields">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,3,12" GotKeyboardFocus="OnFieldFocus">
+                                    <DockPanel MinHeight="20" Margin="1,0,0,4">
+                                        <Button DockPanel.Dock="Right" x:Name="Reset" Visibility="{Binding ResetVisibility}"
+                                                Style="{StaticResource DarkButton}" Padding="6,1" Background="Transparent"
+                                                BorderThickness="0" IsTabStop="False" Click="OnReset"
+                                                AutomationProperties.AcceleratorKey="Ctrl+D"
+                                                AutomationProperties.Name="{Binding [Variables.Restore], Source={x:Static app:LocProxy.Instance}}">
+                                            <Button.ToolTip>
+                                                <TextBlock MaxWidth="300" TextWrapping="Wrap"><Run Text="{Binding [Variables.Restore], Source={x:Static app:LocProxy.Instance}, Mode=OneWay}"/> · Ctrl+D<LineBreak/><Run Text="{Binding Default, Mode=OneWay}"/></TextBlock>
+                                            </Button.ToolTip>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE7A7;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.AbbrText}" Margin="0,0,5,0"/>
+                                                <TextBlock Text="{Binding Default}" TextTrimming="CharacterEllipsis" MaxWidth="132"
+                                                           FontSize="12" Foreground="{DynamicResource Brush.AbbrText}"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SourceLabel}" FontSize="11.5" MaxWidth="125" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                        <TextBlock x:Name="VariableLabel" Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                   FontSize="13" Margin="0,0,8,0" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                    </DockPanel>
+                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource DarkTextBox}" FontSize="14"
+                                             AutomationProperties.Name="{Binding Name}"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=VariableLabel}"
+                                             Visibility="{Binding TextBoxVis}"/>
+                                    <ComboBox IsEditable="True" IsTextSearchEnabled="False" FontSize="14" Style="{StaticResource DarkComboBox}"
+                                              ItemsSource="{Binding Options}" Padding="10,7" MinHeight="34"
+                                              Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
+                                              AutomationProperties.Name="{Binding Name}"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=VariableLabel}"
+                                              Visibility="{Binding ComboVis}"/>
+                                    <WrapPanel Visibility="{Binding ComboVis}" Margin="0,5,0,0">
+                                        <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5"
+                                                   Margin="2,3,8,3" Text="{Binding [Variables.Choose], Source={x:Static app:LocProxy.Instance}}"/>
+                                        <ItemsControl ItemsSource="{Binding Shortcuts}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="{Binding}" Click="OnChoose"
+                                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            IsTabStop="False" Margin="0,2,5,2" Padding="8,2" FontSize="12">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource DarkButton}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Value="True">
+                                                                        <DataTrigger.Binding>
+                                                                            <MultiBinding Converter="{StaticResource VariableChoice}">
+                                                                                <Binding/>
+                                                                                <Binding Path="Tag.Value" RelativeSource="{RelativeSource Self}"/>
+                                                                            </MultiBinding>
+                                                                        </DataTrigger.Binding>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.AbbrText}"/>
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.AbbrBorder}"/>
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.AbbrBg}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <DockPanel Grid.Row="1" Margin="0,12,0,-8">
+            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Style="{StaticResource DarkButton}" MinWidth="84" Padding="16,8" Margin="0,0,10,8"
+                        IsCancel="True" Click="OnCancel"/>
+                <Button x:Name="OkButton" Style="{StaticResource DarkButtonPrimary}" MinWidth="84" Padding="16,8" Margin="0,0,0,8" Click="OnOk" IsDefault="True"/>
+            </WrapPanel>
+            <WrapPanel x:Name="TabHint" VerticalAlignment="Center" Margin="0,0,6,8">
+                <Border Style="{StaticResource HintKey}" Margin="0,0,6,0">
+                    <TextBlock Style="{StaticResource HintKeyText}" Text="Tab"/>
+                </Border>
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           Text="{Binding [Variables.Next], Source={x:Static app:LocProxy.Instance}}"/>
+            </WrapPanel>
+        </DockPanel>
     </Grid>
 </Window>

@@ -5,6 +5,8 @@
 
     <!-- ============ converters ============ -->
     <ui:FirstLineConverter x:Key="FirstLine"/>
+    <ui:OutputPreviewConverter x:Key="OutputPreview"/>
+    <ui:BodyLineConverter x:Key="BodyLine"/>
     <ui:EmptyToCollapsedConverter x:Key="EmptyToCollapsed"/>
     <ui:IndexBadgeConverter x:Key="IndexBadge"/>
     <ui:AbbrTriggerConverter x:Key="AbbrTrigger"/>
@@ -12,7 +14,6 @@
     <ui:HexToBrushConverter x:Key="HexBrush"/>
     <ui:NonEmptyToCollapsedConverter x:Key="NonEmptyToCollapsed"/>
     <ui:ContentFlowDirectionConverter x:Key="ContentFlow"/>
-    <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
     <!-- ============ palette · 夜行 (dark jade HUD) ============ -->
     <SolidColorBrush x:Key="Brush.Surface"      Color="#F21B1E24"/>
@@ -40,19 +41,17 @@
     <SolidColorBrush x:Key="Brush.KeycapBorder" Color="#2EFFFFFF"/>
     <SolidColorBrush x:Key="Brush.KeycapText"   Color="#C4CCD7"/>
     <SolidColorBrush x:Key="Brush.FooterBg"     Color="#12000000"/>
-    <!-- Scrollbar pill, painted 4 DIP inside the 10-DIP slot the ScrollBar template reserves.
-         It used to be a literal #33FFFFFF in the template, which the light theme could not
-         override — 20% white on #F7F8FA composited to 249 against a 247 surface, i.e. the
-         thumb vanished and scrolling gave no position feedback at all. -->
-    <SolidColorBrush x:Key="Brush.ScrollThumb"      Color="#26FFFFFF"/>
-    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#59FFFFFF"/>
+    <!-- Scrollbar thumb remains a slim pill, but must remain visible on every surface.
+         Solid semantic colors also keep the translucent search panel legible over the desktop. -->
+    <SolidColorBrush x:Key="Brush.ScrollThumb"      Color="#777F89"/>
+    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#99A1AC"/>
     <SolidColorBrush x:Key="Brush.Star"         Color="#E8C264"/>
     <!-- Colours that used to be written straight into a control or a code-behind file. They have to
          live here for the light theme to reach them at all: ThemeService repaints the palette, not
-         literals. Error was ManagerWindow's #F2777A, LineNumber the gutter's #6B727C, Neutral the
+         literals. Error was ManagerWindow's #F2777A, LineNumber the gutter's ink, Neutral the
          placeholder converter's #555C68. -->
     <SolidColorBrush x:Key="Brush.Error"        Color="#F2777A"/>
-    <SolidColorBrush x:Key="Brush.LineNumber"   Color="#6B727C"/>
+    <SolidColorBrush x:Key="Brush.LineNumber"   Color="#89909A"/>
     <SolidColorBrush x:Key="Brush.Neutral"      Color="#555C68"/>
 
     <!-- ============ type ============ -->
@@ -120,6 +119,23 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <Style x:Key="OutputLabel" TargetType="TextBlock" BasedOn="{StaticResource HintLabel}">
+        <Setter Property="Text" Value="{Binding [Manager.Output.Paste], Source={x:Static app:LocProxy.Instance}}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.AbbrText}"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag.CopyOnly, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Text" Value="{Binding [Manager.Output.Copy], Source={x:Static app:LocProxy.Instance}}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Tag.AutoSend, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Text" Value="{Binding [Manager.Output.PasteEnter], Source={x:Static app:LocProxy.Instance}}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Amber}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- ============ result row container ============ -->
     <Style x:Key="SnippetRowContainer" TargetType="ListBoxItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -151,20 +167,65 @@
         </Setter>
     </Style>
 
+    <Style x:Key="GhostIconButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Width" Value="26"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="7">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowHover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.Stroke}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ============ result row content ============ -->
     <DataTemplate x:Key="SnippetRowTemplate">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Width="17" Margin="0,0,9,0" VerticalAlignment="Center" TextAlignment="Center"
-                       FontFamily="{StaticResource Font.Mono}" FontSize="11" Foreground="{DynamicResource Brush.TextFaint}"
-                       Text="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource IndexBadge}}"/>
+            <Border x:Name="QuickPickKey" Style="{StaticResource HintKey}" Width="22" Height="22" Margin="0,0,10,0" Padding="0">
+                <TextBlock x:Name="QuickPickBadge" Style="{StaticResource HintKeyText}" FontSize="11" VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <MultiBinding Converter="{StaticResource IndexBadge}">
+                            <Binding/>
+                            <Binding Path="ItemsSource" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
+            </Border>
 
-            <StackPanel Grid.Column="1">
+            <Border Grid.Column="1" Width="52" Height="42" Margin="0,0,10,0" Padding="3"
+                    Background="{DynamicResource Brush.InputBg}" CornerRadius="6"
+                    Visibility="{Binding Snippet.ImagePath, Converter={StaticResource EmptyToCollapsed}}">
+                <Image x:Name="Thumbnail" ui:AsyncImage.DecodeWidth="320" ui:AsyncImage.Path="{Binding Snippet.ImagePath}"
+                       Stretch="Uniform" FlowDirection="LeftToRight" AutomationProperties.Name="{Binding Snippet.Name}"/>
+            </Border>
+            <StackPanel Grid.Column="2">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -179,14 +240,52 @@
                     <TextBlock Grid.Column="0" VerticalAlignment="Center"
                                FontFamily="{StaticResource Font.Ui}" FontSize="15" FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Snippet.Name}"
                                ui:Highlight.Text="{Binding Snippet.Name}"
                                ui:Highlight.Start="{Binding NameStart}"
                                ui:Highlight.Length="{Binding NameLength}"
                                ui:Highlight.Query="{Binding HighlightQuery, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <TextBlock Text="&#x2605;" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,7,0"
-                                   Foreground="{DynamicResource Brush.Star}"
-                                   Visibility="{Binding Snippet.Id, Converter={StaticResource FavVis}}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                        <Button x:Name="FavoriteButton"
+                                Command="{x:Static ui:SearchPanel.FavoriteCommand}" CommandParameter="{Binding}"
+                                Width="24" Height="18" Margin="0,0,3,0" AutomationProperties.AcceleratorKey="Ctrl+D">
+                            <Button.Tag>
+                                <MultiBinding Converter="{StaticResource FavVis}">
+                                    <Binding Path="Snippet.Id"/>
+                                    <Binding Path="FavoriteIds" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                </MultiBinding>
+                            </Button.Tag>
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource GhostIconButton}">
+                                    <Setter Property="Content" Value="&#xE734;"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="Opacity" Value="0"/>
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding [Ctx.Favorite], Source={x:Static app:LocProxy.Instance}}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                        </DataTrigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter Property="Opacity" Value="1"/>
+                                        </Trigger>
+                                        <Trigger Property="Tag" Value="{x:Static Visibility.Visible}">
+                                            <Setter Property="Content" Value="&#xE735;"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Star}"/>
+                                            <Setter Property="Opacity" Value="1"/>
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding [Ctx.Unfavorite], Source={x:Static app:LocProxy.Instance}}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.ToolTip>
+                                <ToolTip>
+                                    <TextBlock Text="{Binding PlacementTarget.(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=ToolTip}, StringFormat={}{0}  ·  Ctrl+D}"/>
+                                </ToolTip>
+                            </Button.ToolTip>
+                        </Button>
                         <!-- An abbreviation hit is the one case where the query appears in NO visible
                              text on the row ("qm" matching 签名), so the keycap itself lights up:
                              that is the answer to "why is this here?". -->
@@ -221,76 +320,96 @@
                                                 <Setter Property="FontWeight" Value="Bold"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding NarrowMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                <Setter Property="MaxWidth" Value="88"/>
+                                                <Setter Property="MaxWidth" Value="64"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                        <!-- The shed-when-narrow wrapper is a separate Border because the chip's own
-                             Visibility is a local binding (empty category → collapsed) and a local
-                             value always beats a style trigger. Below the panel's narrow width the
-                             chip steps aside first: the name is what you pick by, the category is
-                             already on the rail (browse) or secondary (search). -->
-                        <Border>
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding NarrowMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
                         <Border Style="{StaticResource Chip}" Margin="6,0,0,0"
                                 Visibility="{Binding Category, Converter={StaticResource EmptyToCollapsed}}">
                             <!-- A category name is free text: "Vorlagen für Kundenservice" would push
                                  the snippet name off the row entirely. Bounded and trimmed instead. -->
                             <TextBlock Text="{Binding Category}" FontFamily="{StaticResource Font.Ui}"
-                                       MaxWidth="96" TextTrimming="CharacterEllipsis"
-                                       FontSize="11.5" Foreground="{DynamicResource Brush.ChipText}"/>
-                        </Border>
+                                       ToolTip="{Binding Category}" TextTrimming="CharacterEllipsis"
+                                       FontSize="11.5" Foreground="{DynamicResource Brush.ChipText}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="MaxWidth" Value="96"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding NarrowMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                <Setter Property="MaxWidth" Value="44"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Border>
                     </StackPanel>
                 </Grid>
                 <Grid Margin="0,3,0,0">
-                    <Image ui:AsyncImage.DecodeWidth="320"
-                           ui:AsyncImage.Path="{Binding Snippet.ImagePath}"
-                           Height="30" Stretch="Uniform" HorizontalAlignment="Left"
-                           Visibility="{Binding Snippet.ImagePath, Converter={StaticResource EmptyToCollapsed}}"/>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="RowOutput" Grid.Column="1" MaxWidth="112" FontSize="11" Margin="8,0,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource OutputLabel}">
+                                <Setter Property="Opacity" Value="0.8"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter Property="Opacity" Value="1"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tag.AutoSend, RelativeSource={RelativeSource Self}}" Value="True">
+                                        <Setter Property="Opacity" Value="1"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                        <TextBlock.Tag>
+                            <MultiBinding Converter="{StaticResource OutputPreview}">
+                                <Binding Path="Snippet"/>
+                                <Binding Path="HasPasteTarget" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                            </MultiBinding>
+                        </TextBlock.Tag>
+                    </TextBlock>
+                    <TextBlock Text="{Binding [Manager.ImageSection], Source={x:Static app:LocProxy.Instance}}"
+                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}"
+                               Visibility="{Binding Snippet.ImagePath, Converter={StaticResource EmptyToCollapsed}}"/>
                     <!-- Body-only hits report no name span, so the query is accented here instead —
-                         otherwise a row whose name has nothing to do with the query looks arbitrary. -->
-                    <TextBlock FontFamily="{StaticResource Font.Ui}" FontSize="12.5"
-                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="NoWrap"
-                               TextTrimming="CharacterEllipsis"
-                               ui:Highlight.Text="{Binding Snippet.Body, Converter={StaticResource FirstLine}}"
-                               ui:Highlight.Query="{Binding HighlightQuery, RelativeSource={RelativeSource AncestorType=Window}}"
-                               Visibility="{Binding Snippet.ImagePath, Converter={StaticResource NonEmptyToCollapsed}}"/>
+                         otherwise a row whose name has nothing to do with the query looks arbitrary.
+                         Such a hit can be several lines down, so the preview is the line that
+                         matched (first line when none does; explained rows keep the first line). -->
+                    <DockPanel>
+                        <TextBlock x:Name="BodyHitLabel" Visibility="Collapsed" Margin="0,0,6,0" FontSize="11.5"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.AbbrText}"
+                                   Text="{Binding [Manager.Body], Source={x:Static app:LocProxy.Instance}}"/>
+                        <TextBlock FontFamily="{StaticResource Font.Ui}" FontSize="12.5"
+                                   Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis"
+                                   ui:Highlight.Query="{Binding HighlightQuery, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   Visibility="{Binding Snippet.ImagePath, Converter={StaticResource NonEmptyToCollapsed}}">
+                            <ui:Highlight.Text>
+                                <MultiBinding Converter="{StaticResource BodyLine}">
+                                    <Binding/>
+                                    <Binding Path="HighlightQuery" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                </MultiBinding>
+                            </ui:Highlight.Text>
+                        </TextBlock>
+                    </DockPanel>
                 </Grid>
             </StackPanel>
 
-            <!-- "this row is the one Enter sends" — so it must point the way the reader is going.
-                 WPF mirrors LAYOUT under RightToLeft but never the glyph inside a run (correct for
-                 text, wrong for a directional icon): in Arabic the arrow moved to the left edge and
-                 still pointed right, i.e. back into the row. Swap the character with the direction. -->
-            <TextBlock Grid.Column="2" FontSize="17" VerticalAlignment="Center" Margin="12,0,2,0"
-                       Foreground="{DynamicResource Brush.Accent}"
-                       Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem},
-                                            Converter={StaticResource BoolToVis}}">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Text" Value="&#x2192;"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding FlowDirection, RelativeSource={RelativeSource Self}}"
-                                         Value="RightToLeft">
-                                <Setter Property="Text" Value="&#x2190;"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
         </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="Body">
+                <Setter TargetName="BodyHitLabel" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+            <Trigger SourceName="QuickPickBadge" Property="Text" Value="">
+                <Setter TargetName="QuickPickKey" Property="Visibility" Value="Hidden"/>
+            </Trigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- ============ window controls (Manager / Settings) ============ -->
@@ -317,25 +436,13 @@
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
 
-    <!-- section header: amber accent bar (echoes the "设置" title caret so the brand amber is the
-         structure/wayfinding color throughout) + bright-neutral title. Green (Brush.Accent) is left
-         to interaction alone — selection, checkmarks, the Save button — so those read as actionable
-         instead of competing with the headers. One definition for every card/list header in Settings
-         and Manager; outer layout (Margin, Grid.Column, alignment) stays on each ContentControl. -->
-    <Style x:Key="SetHeader" TargetType="ContentControl">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ContentControl">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="3" Height="14" CornerRadius="2" Margin="0,0,9,0"
-                                Background="{DynamicResource Brush.Amber}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{TemplateBinding Content}" VerticalAlignment="Center"
-                                   FontFamily="{StaticResource Font.Ui}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Brush.TextPrimary}"/>
-                    </StackPanel>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+    <Style x:Key="SetHeader" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,0,0,14"/>
     </Style>
 
     <Style x:Key="FieldLabel" TargetType="TextBlock">
@@ -452,8 +559,8 @@
                         </Trigger>
                         <!-- Re-declared, not inherited: BasedOn swaps the whole Template, so the
                              IsEnabled dimming that lives in DarkButton's template is gone with it.
-                             Without this the disabled primary (the trash dialog's Restore on an
-                             empty bin) renders pixel-identical to an enabled one. RunSmoke asserts
+                             Without this the disabled primary (the trash dialog's Restore with
+                             no selection) renders pixel-identical to an enabled one. RunSmoke asserts
                              every button template carries this trigger. -->
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
@@ -570,39 +677,6 @@
         </Grid>
     </DataTemplate>
 
-    <Style x:Key="ColorSwatch" TargetType="Button">
-        <Setter Property="Width" Value="20"/>
-        <Setter Property="Height" Value="20"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="AutomationProperties.Name">
-            <Setter.Value>
-                <MultiBinding StringFormat="{}{0} {1}">
-                    <Binding Source="{x:Static app:LocProxy.Instance}" Path="[Manager.Color]"/>
-                    <Binding Path="Tag" RelativeSource="{RelativeSource Self}"/>
-                </MultiBinding>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="Margin" Value="0,0,7,0"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="b" CornerRadius="7" Background="{TemplateBinding Background}"
-                            BorderBrush="{DynamicResource Brush.InputBorder}" BorderThickness="1"/>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-                            <Setter TargetName="b" Property="BorderThickness" Value="2"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <Style x:Key="CategoryRailItem" TargetType="ListBoxItem">
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Margin" Value="0,1"/>
@@ -636,12 +710,7 @@
          and the existing handlers are untouched) but a disclosure chevron instead of a checkbox:
          「图片」sat beside 「启用 {变量} 占位符」looking identical while meaning something entirely
          different — one expands a panel, the other changes how the snippet behaves. -->
-    <Style x:Key="DisclosureToggle" TargetType="CheckBox">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
-        <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}"/>
+    <Style x:Key="DisclosureToggle" TargetType="CheckBox" BasedOn="{StaticResource DarkCheckBox}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -699,38 +768,6 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.AbbrBg}"/>
                             <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="GhostIconButton" TargetType="Button">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
-        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Width" Value="26"/>
-        <Setter Property="Height" Value="26"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="7">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowHover}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.Stroke}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
@@ -827,7 +864,12 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ============ tray context menu ============ -->
+    <!-- ============ tray and context menus ============ -->
+    <DataTemplate x:Key="CategoryMenuHeader">
+        <TextBlock Text="{Binding}" MaxWidth="270" TextTrimming="CharacterEllipsis"
+                   FlowDirection="{Binding Converter={StaticResource ContentFlow}}"/>
+    </DataTemplate>
+
     <Style x:Key="DarkMenuItem" TargetType="MenuItem">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
         <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
@@ -839,7 +881,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
                     <Grid>
-                        <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="10,8" Margin="2,1">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="12,9" Margin="1">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="20"/>
@@ -847,7 +889,12 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <ContentPresenter Grid.Column="0" ContentSource="Icon" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" Margin="11,0,6,0"/>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                <Border Grid.Column="2" Style="{StaticResource HintKey}" Margin="14,0,0,0"
+                                        Visibility="{Binding InputGestureText, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource EmptyToCollapsed}}">
+                                    <TextBlock Text="{TemplateBinding InputGestureText}" FlowDirection="LeftToRight"
+                                               Style="{StaticResource HintKeyText}" FontSize="11.5"/>
+                                </Border>
                                 <!-- submenu chevron, shown only for items that have children -->
                                 <TextBlock x:Name="arrow" Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets"
                                            FontSize="12.5" VerticalAlignment="Center" Margin="4,0,2,0" Visibility="Collapsed"
@@ -860,12 +907,18 @@
                                Focusable="False" PopupAnimation="Fade">
                             <Border Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Stroke}"
                                     BorderThickness="1" CornerRadius="12" Padding="5" MinWidth="160" Margin="6">
-                                <ItemsPresenter/>
+                                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              Focusable="False">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
                             <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
                         </Trigger>
                         <Trigger Property="HasItems" Value="True">
@@ -900,36 +953,9 @@
                     <!-- No Effect here: a blur on popup-hosted content inflates the
                          menu's bounds, which pushes it far from the tray corner. -->
                     <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Brush.Stroke}"
-                            BorderThickness="1" CornerRadius="12" Padding="5" MinWidth="190">
+                            BorderThickness="1" CornerRadius="12" Padding="6" MinWidth="212">
                         <ItemsPresenter/>
                     </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- single-line list rows (Manager categories / snippets) -->
-    <Style x:Key="DarkListItem" TargetType="ListBoxItem">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
-        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-        <Setter Property="FontFamily" Value="{StaticResource Font.Ui}"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Margin" Value="0,1"/>
-        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="11,8" SnapsToDevicePixels="True">
-                        <ContentPresenter/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowHover}"/>
-                        </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Brush.RowSelected}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -992,6 +1018,8 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                         <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Visibility="Collapsed" Margin="1,1,0,1"
+                                 AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
+                                 AutomationProperties.LabeledBy="{TemplateBinding AutomationProperties.LabeledBy}"
                                  Padding="9,5" Background="Transparent" BorderThickness="0"
                                  Foreground="{DynamicResource Brush.TextPrimary}" CaretBrush="{DynamicResource Brush.TextPrimary}"
                                  VerticalContentAlignment="Center"
@@ -1018,6 +1046,9 @@
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.KeycapBorder}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>

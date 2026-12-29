@@ -17,16 +17,23 @@ namespace QuickText.App.Ui;
 /// </summary>
 public partial class BodyEditor : UserControl, IBodyEditorSurface
 {
+    EditorTools IBodyEditorSurface.Toolbar => Tools;
     private IReadOnlyList<TokenSpan> _spans = Array.Empty<TokenSpan>();
 
     public BodyEditor()
     {
         InitializeComponent();
+        Tools.Attach(this);
         Layer.Attach(Editor);
         Gutter.Attach(Editor);
 
         Editor.TextChanged += (_, _) => { Rescan(); EditorTextChanged?.Invoke(this, EventArgs.Empty); };
-        Editor.SelectionChanged += (_, _) => UpdateStatus();
+        Tools.Bar.IsVisibleChanged += (_, _) => Redraw();
+        Editor.SelectionChanged += (_, _) =>
+        {
+            if (Tools.Bar.IsVisible) Redraw();
+            UpdateStatus();
+        };
         Editor.SizeChanged += (_, _) => Redraw();
         Editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Redraw()));
         Editor.PreviewKeyDown += OnEditorKeyDown;
@@ -99,8 +106,8 @@ public partial class BodyEditor : UserControl, IBodyEditorSurface
 
     public bool ShowStatusBar
     {
-        get => Status.Visibility == Visibility.Visible;
-        set => Status.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        get => Tools.Visibility == Visibility.Visible;
+        set => Tools.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Resolves a <c>{片段:名称}</c> target so a dead reference can be flagged.</summary>
@@ -124,6 +131,27 @@ public partial class BodyEditor : UserControl, IBodyEditorSurface
     {
         get => Editor.SelectionLength;
         set => Editor.SelectionLength = Math.Clamp(value, 0, Editor.Text.Length - Editor.SelectionStart);
+    }
+
+    public void SelectRange(int start, int length)
+    {
+        int size = Editor.Text.Length;
+        start = Math.Clamp(start, 0, size);
+        Editor.Select(start, Math.Clamp(length, 0, size - start));
+        if (!Editor.IsLoaded) return;
+        var rect = Editor.GetRectFromCharacterIndex(Editor.SelectionStart);
+        if (rect.IsEmpty) return;
+        if (rect.Top < 0 || rect.Bottom > Editor.ViewportHeight)
+            Editor.ScrollToVerticalOffset(Editor.VerticalOffset + rect.Top - Editor.ViewportHeight / 2);
+        if (rect.Left < 0 || rect.Right > Editor.ViewportWidth)
+            Editor.ScrollToHorizontalOffset(Editor.HorizontalOffset + rect.Left - Editor.ViewportWidth / 2);
+    }
+
+    public void ReplaceSelection(string text)
+    {
+        int start = SelectionStart;
+        Editor.SelectedText = text;
+        SelectRange(start + text.Length, 0);
     }
 
     public void FocusEditor() => Editor.Focus();
@@ -263,6 +291,7 @@ public partial class BodyEditor : UserControl, IBodyEditorSurface
         _spans = _useVariables
             ? PlaceholderScanner.Scan(Editor.Text, SnippetExists, null, LocalizationService.Instance.Culture)
             : Array.Empty<TokenSpan>();
+        Tools.Refresh(_spans);
         RecomputeTextStats();
         Redraw();
         UpdateStatus();
@@ -270,8 +299,8 @@ public partial class BodyEditor : UserControl, IBodyEditorSurface
 
     private void Redraw()
     {
-        Layer.Update(_spans, _useVariables);
-        Gutter.Refresh();
+        Layer.Update(_spans, Tools.Bar.IsVisible);
+        if (_lineNumbers) Gutter.Refresh();
     }
 
     // ---------- status line ----------
@@ -296,8 +325,8 @@ public partial class BodyEditor : UserControl, IBodyEditorSurface
 
     private void UpdateStatus()
     {
-        if (Status.Visibility != Visibility.Visible) return;
-        Status.Text = BodyStatus.Compose(Editor.Text, Editor.CaretIndex, _lineCount, _charCount,
+        if (Tools.Visibility != Visibility.Visible) return;
+        Tools.Status.Text = BodyStatus.Compose(Editor.Text, Editor.CaretIndex, _lineCount, _charCount,
                                          _varsOffTokenCount, _useVariables, _spans);
     }
 }

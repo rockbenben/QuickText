@@ -13,6 +13,60 @@ public class SearchIndexTests
         return idx;
     }
 
+    [Theory]
+    [InlineData(601)]
+    [InlineData(5001)]
+    public void Limited_results_preserve_usage_recency_and_stable_ties_across_categories(int count)
+    {
+        var index = new SearchIndex(new ToolGoodPinyinProvider());
+        var categories = Enumerable.Range(0, 6).Select(i => new Category { Name = $"Group{i}" }).ToArray();
+        for (int i = 0; i < count; i++)
+            categories[i % categories.Length].Snippets.Add(new Snippet
+            {
+                Id = i.ToString(), Name = i % 7 == 0 ? "word" : "word-more",
+                UpdatedAt = DateTimeOffset.UnixEpoch.AddMinutes(i % 4).ToOffset(TimeSpan.FromHours(i % 3))
+            });
+        index.BuildCommitted(categories);
+        foreach (int offset in new[] { 0, 1, 2 })
+        {
+            int caller = Environment.CurrentManagedThreadId;
+            index.UsageOf = id =>
+            {
+                Assert.Equal(caller, Environment.CurrentManagedThreadId);
+                return (int.Parse(id) + offset) % 3;
+            };
+            var expected = categories.SelectMany(c => c.Snippets)
+                .OrderByDescending(s => s.Name == "word")
+                .ThenByDescending(s => index.UsageOf(s.Id))
+                .ThenByDescending(s => s.UpdatedAt)
+                .Select(s => s.Id).ToArray();
+            foreach (int limit in new[] { -1, 0, 1, 63, 200, 601, int.MaxValue })
+                Assert.Equal(expected.Take(limit), index.Search("word", limit).Select(h => h.Snippet.Id));
+        }
+    }
+
+    [Fact]
+    public void Large_scoped_queries_preserve_cultural_prefix_matching_and_duplicate_category_order()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new("fr-FR");
+            var index = new SearchIndex(new TestPinyin(_ => PinyinMap.Empty));
+            var groups = new[] { "A", "Other A", "A" }.Select(name => new Category { Name = name }).ToArray();
+            foreach (var group in groups)
+                for (int i = 0; i < 2100; i++)
+                    group.Snippets.Add(new Snippet { Name = i == 0 ? "école" : "other", UpdatedAt = DateTimeOffset.UnixEpoch });
+            index.BuildCommitted(groups);
+
+            // A decomposed accent is a linguistic prefix of the composed name.
+            var hits = index.Search("e\u0301", category: "a");
+            Assert.Equal([groups[0].Snippets[0], groups[2].Snippets[0]], hits.Select(hit => hit.Snippet));
+            Assert.All(hits, hit => Assert.Equal(MatchKind.Name, hit.Kind));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
+    }
+
     [Fact]
     public void Initials_match_finds_snippet()
     {
@@ -48,6 +102,189 @@ public class SearchIndexTests
         // HasCategory lets callers detect that and fall back to a literal '@…' search.
         Assert.True(idx.HasCategory("模"));
         Assert.False(idx.HasCategory("example.com"));
+    }
+
+    [Fact]
+    public void Picked_category_does_not_match_siblings_or_fall_back_to_contains()
+    {
+        var index = new SearchIndex(new ToolGoodPinyinProvider());
+        index.Build([
+            new Category { Name = "Client notes" },
+            new Category { Name = "Client notes archive", Snippets = { new Snippet { Name = "Quote" } } },
+        ]);
+        Assert.Single(index.Search("Quote", category: "Client notes"));
+        Assert.Empty(index.Search("Quote", category: "Client notes", exactCategory: true));
+        Assert.Empty(index.Search("Quote", category: "archive", exactCategory: true));
+        Assert.Single(index.Search("", category: "Client notes archive", exactCategory: true));
+    }
+
+    [Fact]
+    public void Empty_category_prefix_takes_precedence_over_substring_matches()
+    {
+        var idx = new SearchIndex(new ToolGoodPinyinProvider());
+        idx.Build([
+            new Category { Name = "Work" },
+            new Category { Name = "Homework", Snippets = { new Snippet { Name = "Notes" } } },
+        ]);
+
+        Assert.True(idx.HasCategory("wor"));
+        Assert.Empty(idx.Search("", category: "wor"));
+        Assert.Single(idx.Search("", category: "mew"));
+        Assert.False(idx.HasCategory(""));
+    }
+
+    [Fact]
+    public async Task Category_lookup_is_available_while_pinyin_is_still_building()
+    {
+        using var release = new ManualResetEventSlim();
+        var idx = new SearchIndex(new TestPinyin(_ => { release.Wait(); return PinyinMap.Empty; }));
+        idx.Build([
+            new Category { Name = "Inbox" },
+            new Category { Name = "Work", Snippets = { new Snippet { Name = "Notes" } } },
+        ]);
+
+        try
+        {
+            Assert.False(idx.IsBuilt);
+            var cancellation = TestContext.Current.CancellationToken;
+            var lookup = Task.Run(() => idx.HasCategory("inbox"), cancellation);
+            Assert.True(await lookup.WaitAsync(TimeSpan.FromSeconds(3), cancellation));
+        }
+        finally
+        {
+            release.Set();
+            idx.Search("");
+        }
+    }
+
+    private sealed class TestPinyin(Func<string, PinyinMap> map) : IPinyinProvider
+    {
+        public PinyinMap GetMap(string text) => map(text);
+        public string GetFullPinyin(string text) => text;
+        public string GetInitials(string text) => "";
+    }
+
+    [Fact]
+    public void Body_only_change_reuses_romanization_beyond_the_old_cache_boundary()
+    {
+        int maps = 0;
+        var idx = new SearchIndex(new TestPinyin(_ => { maps++; return PinyinMap.Empty; }));
+        var original = new Category { Name = "Work" };
+        for (int i = 0; i < 10_001; i++)
+            original.Snippets.Add(new Snippet { Name = $"Name{i}" });
+        idx.BuildCommitted([original]);
+        Assert.Single(idx.Search("name9999"));
+        Assert.Equal(original.Snippets.Count, maps);
+
+        var edited = new Category { Name = original.Name, Snippets = [.. original.Snippets] };
+        var changed = edited.Snippets[0] = original.Snippets[0].Copy();
+        changed.Body = "Unique token";
+        idx.BuildCommitted([edited]);
+        Assert.Same(changed, Assert.Single(idx.Search("unique token")).Snippet);
+        Assert.Equal(original.Snippets.Count, maps);
+    }
+
+    [Fact]
+    public void Incremental_results_match_fresh_builds_including_order_scores_and_highlights()
+    {
+        var index = new SearchIndex(new ToolGoodPinyinProvider());
+        var categories = new List<Category>
+        {
+            new() { Name = "Work", Snippets = {
+                new() { Id = "1", Name = "会议纪要", Abbr = "mt", Body = "Notes" },
+                new() { Id = "2", Name = "会议纪要", Abbr = "mt", Body = "Other" } } },
+            new() { Name = "HomeWork", Snippets = { new() { Id = "1", Name = "请假条", Body = "Notes" } } },
+            new() { Name = "Home" }
+        };
+        var random = new Random(42);
+        for (int step = 0; step < 40; step++)
+        {
+            var updated = categories.ToList();
+            int at = random.Next(updated.Count);
+            var category = updated[at] = new Category { Name = categories[at].Name, Snippets = [.. categories[at].Snippets] };
+            if (step % 5 == 0) updated.Reverse();
+            else if (step % 5 == 1) category.Snippets.Reverse();
+            else if (category.Snippets.Count > 0)
+            {
+                var row = category.Snippets[0] = category.Snippets[0].Copy();
+                if (step % 5 == 2) row.Name = step % 2 == 0 ? "重庆" : "会议纪要";
+                if (step % 5 == 3) row.Body = "Updated";
+                if (step % 5 == 4) row.Abbr = "meet";
+            }
+            categories = updated;
+            var fresh = new SearchIndex(new ToolGoodPinyinProvider());
+            fresh.UsageOf = index.UsageOf = id => id == "1" ? step % 2 : 0;
+            fresh.Build(categories);
+            index.BuildCommitted(categories);
+            foreach (var scope in new[] { null, "work", "home", "ork" })
+            foreach (var query in new[] { "", "会议", "hy", "huiyi", "cq", "mt", "meet", "notes", "updated", "absent" })
+                Assert.Equal(fresh.Search(query, category: scope).ToArray(), index.Search(query, category: scope).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task Superseded_builds_do_not_publish_stale_errors_or_recompute_queued_names()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var names = new List<string>();
+        var idx = new SearchIndex(new TestPinyin(name =>
+        {
+            names.Add(name);
+            if (name != "first") return PinyinMap.Empty;
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+            throw new InvalidOperationException("obsolete build");
+        }));
+        var observed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        idx.BuildCompleted += error => observed.TrySetResult(error);
+        void Queue(string name) => idx.BuildCommitted([new Category { Name = name, Snippets = { new() { Name = name } } }]);
+        Queue("first");
+        try
+        {
+            Assert.True(started.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Queue("middle");
+            Queue("last");
+            Assert.True(idx.HasCategory("last"));
+            Assert.False(idx.IsBuilt);
+        }
+        finally { release.Set(); }
+        Assert.Null(await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal("last", Assert.Single(idx.Search("")).Snippet.Name);
+        Assert.Equal(["first", "last"], names);
+    }
+
+    [Fact]
+    public async Task Build_completion_handler_can_read_the_finished_index()
+    {
+        var idx = new SearchIndex(new ToolGoodPinyinProvider());
+        var observed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        idx.BuildCompleted += error =>
+        {
+            if (error != null) observed.SetException(error);
+            else observed.SetResult(idx.IsBuilt ? idx.Search("Notes").SingleOrDefault()?.Snippet.Name : null);
+        };
+        idx.Build([new Category { Name = "Work", Snippets = { new Snippet { Name = "Notes" } } }]);
+
+        Assert.Equal("Notes", await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Failed_build_hides_partial_results_and_a_later_build_recovers()
+    {
+        var failure = new InvalidOperationException("Pinyin unavailable");
+        var idx = new SearchIndex(new TestPinyin(name => name == "Fails" ? throw failure : PinyinMap.Empty));
+        var observed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        idx.BuildCompleted += Report;
+        void Report(Exception? error) => observed.TrySetResult(error);
+
+        idx.Build([new Category { Name = "Work", Snippets = { new() { Name = "First" }, new() { Name = "Fails" } } }]);
+        Assert.Same(failure, await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Empty(idx.Search(""));
+        idx.BuildCompleted -= Report;
+        idx.Build([new Category { Name = "New", Snippets = { new() { Name = "Recovered" } } }]);
+        Assert.False(idx.HasCategory("Work"));
+        Assert.Equal("Recovered", Assert.Single(idx.Search("recovered")).Snippet.Name);
     }
 
     [Fact]

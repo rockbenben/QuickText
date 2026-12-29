@@ -475,23 +475,12 @@ public partial class App : Application
         finally { _updateCheckRunning = false; }
     }
 
-    /// <summary>A background index build finished. Two things hang off it.
-    /// <para>A FAILURE has to be visible. An index that answers every query with nothing is
-    /// indistinguishable from an empty library, except that the Manager still lists every snippet
-    /// and abbreviations still expand — "my text is gone from search but fine everywhere else",
-    /// with no error to act on. While the build was synchronous this reached OnStartup's catch and
-    /// warned; the balloon is that warning, kept.</para>
-    /// <para>A SUCCESS may need a re-query. Readers only join an unfinished build for
-    /// SearchIndex.ReaderJoinTimeout, so a panel summoned during a cold start can have answered a
-    /// keystroke from a half-built index. Refreshing a visible panel here is what turns that into a
-    /// brief flicker instead of a wrong "no results" the user has to type through.</para></summary>
+    /// <summary>A visible panel may have deferred its query while indexing. Refresh it even
+    /// after a failure so rows from the previous library cannot linger.</summary>
     private void OnIndexBuilt(Exception? error)
     {
         if (error != null)
-        {
             Balloon(LocalizationService.Instance["Msg.SearchIndexFailed"], NotificationIcon.Warning);
-            return;
-        }
         if (_panel is { IsVisible: true } p) p.RefreshAfterIndexBuild();
     }
 
@@ -549,23 +538,28 @@ public partial class App : Application
     private void ApplyMenu()
     {
         var loc = LocalizationService.Instance;
-        bool paused = !AppState.Current.Settings.AbbrEnabled;
+        var settings = AppState.Current.Settings;
+        bool paused = !settings.AbbrEnabled;
         var menu = _tray.ContextMenu!;
         // Popups don't inherit the app's mirrored layout (they hang off no window), and a right-to-left
         // menu with the icon column still on the left reads as a broken render — set it explicitly.
         menu.FlowDirection = loc.Culture.TextInfo.IsRightToLeft
             ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
-        ((MenuItem)menu.Items[0]).Header = loc["Tray.OpenSearch"];
-        ((MenuItem)menu.Items[1]).Header = loc["Tray.OpenManager"];
-        ((MenuItem)menu.Items[2]).Header = loc["Tray.NewFromClipboard"];
-        ((MenuItem)menu.Items[3]).Header = loc["Tray.Settings"];
-        var pauseItem = (MenuItem)menu.Items[4];
-        pauseItem.Header = loc[paused ? "Tray.ResumeAbbr" : "Tray.PauseAbbr"];
-        // The icon follows the ACTION: offering "resume" while still showing the pause bars
-        // contradicted the label one pixel away. E769 pause, E768 play.
-        if (pauseItem.Icon is System.Windows.Controls.TextBlock ico)
-            ico.Text = paused ? "\uE768" : "\uE769";
-        ((MenuItem)menu.Items[6]).Header = loc["Tray.Exit"];
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            string key = (string)item.Tag;
+            if (key == "Tray.OpenSearch")
+                item.InputGestureText = UseTapSummon(settings)
+                    ? SettingsWindow.TapDisplay(settings.SummonTapKey) + (settings.SummonTapDouble ? " ×2" : "")
+                    : settings.Hotkey;
+            if (key == "Tray.QuickCapture") item.InputGestureText = settings.CaptureHotkey;
+            if (key == "Tray.PauseAbbr")
+            {
+                if (paused) key = "Tray.ResumeAbbr";
+                if (item.Icon is TextBlock icon) icon.Text = paused ? "\uE768" : "\uE769";
+            }
+            item.Header = loc[key];
+        }
         _tray.ToolTipText = paused ? loc["App.Name"] + " — " + loc["Tray.PausedTip"] : loc["App.Name"];
     }
 
@@ -740,6 +734,7 @@ public partial class App : Application
             Exercise(prompt);
             Exercise(new TrashDialog());
             Exercise(new BodyEditorWindow());
+            Exercise(new ImageViewer(ManagerWindow.ShotsPicture()));
             // Also exercise the CODE path: the parameterless ctor above resolves to plain text and
             // never inflates CodeEditor.xaml, so a missing StaticResource there would reach users.
             // This one line also covers SwapSurface's code branch, HighlightingCatalog.Get,
@@ -751,7 +746,8 @@ public partial class App : Application
             // ForceCreate, or an IconSource that stops resolving, leaves an app with no tray icon at
             // all and nothing but the hotkey, which no other check here would notice.
             var tray = (TaskbarIcon)FindResource("Tray");
-            if (Interop.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
+            bool verifyShellTray = Environment.GetEnvironmentVariable("WPF_SMOKE_NO_TRAY") != "1";
+            if (verifyShellTray && Interop.NativeMethods.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero)
             {
                 try
                 {
@@ -763,8 +759,7 @@ public partial class App : Application
             }
             else
             {
-                // In headless / detached desktop sessions with no shell taskbar (Shell_TrayWnd absent),
-                // Shell_NotifyIcon has nowhere to register. Verify the icon resource resolves directly.
+                // Hosted ARM64 and headless sessions can reject registration. Verify the icon resource directly.
                 if (tray.IconSource == null && tray.Icon == null)
                     throw new InvalidOperationException("Tray icon resource did not resolve.");
             }
@@ -859,7 +854,7 @@ public partial class App : Application
         // Work-area height (DIP) = screen height / scale - taskbar. The taskbar scales with the DPI,
         // so in DIP it is a constant: ~40 on Win10, ~48 on Win11, 0 when auto-hidden.
         // Subtracting it is the whole point of this array. A window's height cap comes from the WORK
-        // area, not the screen — and two of these three used to be raw screen heights (614 = 768/1.25,
+        // area, not the screen — two of the old rows were raw screen heights (614 = 768/1.25,
         // 720 = 1080/1.5) while only the third had the taskbar taken off. That made the tightest row,
         // the one that exists to catch overflow, 40 DIP MORE forgiving than any real laptop.
         // Take 48, the tighter of the two taskbar heights.
@@ -991,7 +986,7 @@ public partial class App : Application
             d.MessageText.Text = loc["Trash.EmptyConfirm"];
             d.InputBox.Visibility = Visibility.Collapsed;
             d.OkButton.Style = (Style)d.FindResource("DarkButtonDanger");   // as AppDialog.Confirm does
-            d.OkButton.Content = loc["Dialog.OK"];
+            d.OkButton.Content = loc["Trash.Empty"];
             d.CancelButton.Content = loc["Dialog.Cancel"];
         }
         // The three-button case: the widest row this fixed-width NoResize window ever has to fit, and
@@ -1024,6 +1019,8 @@ public partial class App : Application
         Action<Window> PromptDress(string titleKey, string val) => w =>
             AppDialog.SetupPrompt((AppDialog)w, LocalizationService.Instance[titleKey],
                 LocalizationService.Instance["Manager.CategoryName"], val);
+        void RestoreDress(Window w) => SettingsWindow.SetupRestore((AppDialog)w,
+            @"D:\Backups\QuickText-backup-20261225-0930.zip", @"C:\QuickText\Library", AppState.Current.Categories);
         Action<Window> ConfirmDress(string msgKey, string okKey) => w =>
         {
             var loc = LocalizationService.Instance;
@@ -1047,8 +1044,37 @@ public partial class App : Application
             string t = theme == Ui.ThemeService.Light ? "light-" : "dark-";
 
             Shot(t + "panel-browse", () => new SearchPanel(), w => ((SearchPanel)w).ShotsFill(""));
+            Shot(t + "panel-recent", () => new SearchPanel(), w => ((SearchPanel)w).ShotsGroup(0));
+            Shot(t + "panel-favorites", () => new SearchPanel(), w => ((SearchPanel)w).ShotsGroup(1), allHeights: false);
+            Shot(t + "panel-recent-min", () => new SearchPanel(), w =>
+            {
+                w.Width = w.MinWidth;
+                ((SearchPanel)w).ShotsGroup(0);
+            }, allHeights: false);
+            Shot(t + "panel-favorites-empty", () => new SearchPanel(), w => ((SearchPanel)w).ShotsGroup(1, true), allHeights: false);
             Shot(t + "panel-search", () => new SearchPanel(), w => ((SearchPanel)w).ShotsFill("a"), allHeights: false);
+            Shot(t + "panel-copy", () => new SearchPanel(), w => ((SearchPanel)w).ShotsOutput("copy"), allHeights: false);
+            Shot(t + "panel-paste", () => new SearchPanel(), w => ((SearchPanel)w).ShotsOutput("paste"), allHeights: false);
+            Shot(t + "panel-enter", () => new SearchPanel(), w => ((SearchPanel)w).ShotsOutput("paste-enter"), allHeights: false);
+            Shot(t + "panel-feedback", () => new SearchPanel(), w => ((SearchPanel)w).ShotsOutput("copy", "Search.Copied"), allHeights: false);
             Shot(t + "panel-pinned", () => new SearchPanel(), w => { ((SearchPanel)w).ShotsFill(""); ((SearchPanel)w).ShotsPin(); }, allHeights: false);
+            Shot(t + "panel-keys", () => new SearchPanel(), w =>
+            {
+                var panel = (SearchPanel)w;
+                panel.ShotsGroup(0);
+                panel.ShotsPin();
+                panel.ShortcutButton.IsChecked = true;
+            });
+            Shot(t + "panel-keys-min", () => new SearchPanel(), w =>
+            {
+                var panel = (SearchPanel)w;
+                panel.Width = panel.MinWidth;
+                panel.ShotsFill("a");
+                panel.ShotsPin();
+                panel.ShortcutButton.IsChecked = true;
+            }, allHeights: false);
+            Shot(t + "panel-details", () => new SearchPanel(), w => { ((SearchPanel)w).ShotsDetails(false); Pump(); }, allHeights: false);
+            Shot(t + "panel-image", () => new SearchPanel(), w => { ((SearchPanel)w).ShotsDetails(true); Pump(); }, allHeights: false);
             Shot(t + "panel-preview-long", () => new SearchPanel(), w =>
             {
                 var p = (SearchPanel)w;
@@ -1136,6 +1162,13 @@ public partial class App : Application
                 System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "preview-sizes.txt"),
                     $"{t} base wa={w.MaxHeight:0} {p.SizesForShots()}\n");
             });
+            Shot(t + "panel-scope", () => new SearchPanel(), w => ((SearchPanel)w).ShotsScope(""), allHeights: false);
+            Shot(t + "panel-scoped-miss", () => new SearchPanel(), w => ((SearchPanel)w).ShotsScope("项目报价"), allHeights: false);
+            Shot(t + "panel-scoped-min", () => new SearchPanel(), w =>
+            {
+                w.Width = w.MinWidth;
+                ((SearchPanel)w).ShotsScope("项目报价和合同确认");
+            }, allHeights: false);
             Shot(t + "panel-nomatch", () => new SearchPanel(), w => ((SearchPanel)w).ShotsFill("zzqqxx"), allHeights: false);
             Shot(t + "panel-min", () => new SearchPanel(), w =>
             {
@@ -1144,6 +1177,85 @@ public partial class App : Application
             }, allHeights: false);
 
             Shot(t + "manager", () => new ManagerWindow());
+            Shot(t + "manager-insert", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsDrag(move: false));
+            Shot(t + "manager-drop", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsDrag(move: true));
+            Shot(t + "manager-categories", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.ShotsSelectionMenu(multiple: true);
+                manager.CategoryQuery.Text = "模";
+            });
+            Shot(t + "manager-filter", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.FilterBox.Text = "a";
+                manager.FilterField.SelectedIndex = 2;
+                manager.SelectResults.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            });
+            Shot(t + "manager-empty", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.FilterBox.Text = "会议纪要";
+                manager.FilterField.SelectedIndex = 1;
+            }, allHeights: false);
+            Shot(t + "manager-crossconfirm", () => new AppDialog(), w =>
+            {
+                DressConfirm(w);
+                ManagerWindow.ShotsDeleteConfirm((AppDialog)w);
+            }, allHeights: false);
+            Shot(t + "manager-crossdeleted", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsResultsDeleted());
+            Shot(t + "manager-crossreview", () => new TrashDialog(), w => ManagerWindow.ShotsReview((TrashDialog)w));
+            Shot(t + "manager-crossbatch", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGlobal(true));
+            Shot(t + "manager-result-preview", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsQuickEdit(false));
+            Shot(t + "manager-quick-edit", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsQuickEdit(true));
+            Shot(t + "manager-result-keys", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsResultKeys(true));
+            Shot(t + "manager-moved", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsMoveUndo(false));
+            Shot(t + "manager-move-details", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsMoveUndo(true));
+            Shot(t + "manager-drop-single", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsResultDrop(false));
+            Shot(t + "manager-drop-multi", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsResultDrop(true));
+            Shot(t + "manager-key-picks", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsResultKeys(false));
+            Shot(t + "manager-fold", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGroups(false));
+            Shot(t + "manager-jump", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGroups(true));
+            Shot(t + "manager-group-uses", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGrouped(SnippetSort.UseCount));
+            Shot(t + "manager-group-modified", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGrouped(SnippetSort.Modified));
+            Shot(t + "manager-global", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsGlobal());
+            Shot(t + "manager-advanced", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsAdvanced(true));
+            Shot(t + "manager-filtered", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsAdvanced(false));
+            Shot(t + "manager-miss", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsAdvanced(false, true), allHeights: false);
+            Shot(t + "manager-usage", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsSort(SnippetSort.UseCount));
+            Shot(t + "manager-last", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsSort(SnippetSort.LastUsed), allHeights: false);
+            Shot(t + "manager-modified", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsSort(SnippetSort.Modified));
+            Shot(t + "manager-favorites", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsShortcuts(true));
+            Shot(t + "manager-recent", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsShortcuts(false));
+            Shot(t + "manager-new", () => new ManagerWindow(), w => ((ManagerWindow)w).AddSnippet("", ""), allHeights: false);
+            Shot(t + "manager-copy", () => new ManagerWindow(), w =>
+                ((ManagerWindow)w).HandleCreationKey(System.Windows.Input.Key.D, System.Windows.Input.ModifierKeys.Control));
+            Shot(t + "manager-rename", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.SnippetName.Text = AppState.Current.Categories.First().Snippets[1].Name;
+            });
+            Shot(t + "manager-deleted", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsDeleted());
+            Shot(t + "manager-selection", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsSelectionMenu(multiple: true), allHeights: false);
+            Shot(t + "manager-review", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.Snippets.SelectAll();
+                manager.ReviewButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            });
+            Shot(t + "manager-batch-narrow", () => new ManagerWindow(), w =>
+            {
+                w.Width = w.MinWidth;
+                ((ManagerWindow)w).ShotsSelectionMenu(multiple: true);
+            }, allHeights: false);
+            Shot(t + "dialog-batch", () => new AppDialog(), w =>
+            {
+                DressConfirm(w);
+                var dialog = (AppDialog)w;
+                var category = AppState.Current.Categories.First();
+                dialog.MessageText.Text = ManagerWindow.BatchDeleteMessage(category.Name, category.Snippets);
+                dialog.OkButton.Content = string.Format(LocalizationService.Instance["Manager.DeleteSelected"], category.Snippets.Count);
+            }, allHeights: false);
             Shot(t + "manager-narrow", () => new ManagerWindow(), w => { w.Width = w.MinWidth; }, allHeights: false);
             // Re-apply AFTER Show: the window's theme radio applies the saved theme on init.
             Shot(t + "settings", () => new SettingsWindow(), _ => Ui.ThemeService.Apply(activeTheme));
@@ -1158,6 +1270,12 @@ public partial class App : Application
             }
             Shot(t + "trash", () => new TrashDialog(), allHeights: false);
             Shot(t + "editor-text", () => new BodyEditorWindow("欢迎语", "你好 {姓名}，\n感谢你的来信。\n\n祝好\n{光标}", true, 0, 0, null), allHeights: false);
+            Shot(t + "editor-find", () => new BodyEditorWindow("回访", "你好 {姓名}，\n\n感谢你在 {日期} 提交反馈。\n我们会尽快核实问题，并在两个工作日内回复。\n\n如有补充，请直接回复这封邮件。\n\n{光标}", true, 0, 0, null), w =>
+            {
+                var tools = ((IBodyEditorSurface)((BodyEditorWindow)w).EditorHost.Content).Toolbar;
+                tools.ShowFind();
+                tools.Query.Text = "回复";
+            }, allHeights: false);
             Shot(t + "editor-code", () => new BodyEditorWindow("配置", "{\n  \"name\": \"quicktext\",\n  \"version\": 1\n}", false, 0, 0, "json"), allHeights: false);
             // One long unwrapped line: the only fixture where the horizontal scrollbar exists, so
             // it is the only witness that the thin thumb flips its 4-DIP axis with the orientation.
@@ -1173,6 +1291,18 @@ public partial class App : Application
                 st.EditorWrap = false;
                 return new BodyEditorWindow("长行", body, false, 0, 0, "json");
             }, w => AppState.Current.Settings.EditorWrap = nowrapRestore, allHeights: false);
+            void VariableExample(Window w)
+            {
+                var dialog = (VariablesDialog)w;
+                dialog.Populate([
+                    new("收件人", "王总", []),
+                    new("项目名称", "", []),
+                    new("环境", "dev", ["dev", "test", "prod"]),
+                    new("备注", "", [])
+                ]);
+                ((VariablesDialog.Field)dialog.Fields.Items[0]).Value = "林经理";
+            }
+            Shot(t + "variables-mixed", () => new VariablesDialog(), VariableExample, allHeights: false);
             Shot(t + "variables", () => new VariablesDialog(), w => ((VariablesDialog)w).Populate(new[]
             {
                 new Core.Snippets.Placeholders.VariableSpec("姓名", "张三", Array.Empty<string>()),
@@ -1190,22 +1320,28 @@ public partial class App : Application
             Shot(t + "dialog-alert", () => new AppDialog(), DressAlert, allHeights: false);
             // batch5: the dialog CONTENT layer — the Prompt input path never rendered in any
             // fixture before (Dress* all collapse it), the destructive confirms with their real
-            // texts, the two-argument abbr alert, and the variable dialog's options field.
+            // texts and the variable dialog's options field.
             Shot(t + "dialog-prompt", () => new AppDialog(), PromptDress("Manager.NewCategory", "日常写作"), allHeights: false);
             Shot(t + "dialog-prompt-long", () => new AppDialog(),
                  PromptDress("Manager.RenameCategory", "项目周报与会议纪要归档模板名称超长测试超长测试"), allHeights: false);
             Shot(t + "dialog-prompt-empty", () => new AppDialog(), PromptDress("Manager.NewCategory", ""), allHeights: false);
-            Shot(t + "dialog-confirm-import", () => new AppDialog(), ConfirmDress("Msg.ImportConfirm", "Settings.ImportBackup"), allHeights: false);
-            Shot(t + "dialog-confirm-trash", () => new AppDialog(), ConfirmDress("Trash.EmptyConfirm", "Trash.Empty"), allHeights: false);
-            Shot(t + "dialog-alert-abbr", () => new AppDialog(), w =>
+            Shot(t + "backups-empty", () => new SettingsWindow(), w =>
             {
-                var loc = LocalizationService.Instance;
-                var d = (AppDialog)w;
-                d.MessageText.Text = string.Format(loc["Manager.DuplicateAbbr"], "zb", "周报模板");
-                d.InputBox.Visibility = Visibility.Collapsed;
-                d.CancelButton.Visibility = Visibility.Collapsed;
-                d.OkButton.Content = loc["Dialog.OK"];
+                var settings = (SettingsWindow)w;
+                settings.ShotsSection(3);
+                settings.ShowBackups([]);
+                Ui.ThemeService.Apply(activeTheme);
             }, allHeights: false);
+            Shot(t + "backups-pending", () => new SettingsWindow(), w =>
+            {
+                var settings = (SettingsWindow)w;
+                settings.ShotsSection(3);
+                settings.DataFolder.Text = @"D:\QuickText\Library";
+                settings.ActivePath.Text = string.Format(LocalizationService.Instance["Backup.Active"], @"C:\QuickText\Library");
+                Ui.ThemeService.Apply(activeTheme);
+            }, allHeights: false);
+            Shot(t + "dialog-confirm-import", () => new AppDialog(), RestoreDress, allHeights: false);
+            Shot(t + "dialog-confirm-trash", () => new AppDialog(), ConfirmDress("Trash.EmptyConfirm", "Trash.Empty"), allHeights: false);
             Shot(t + "variables-combo", () => new VariablesDialog(), w => ((VariablesDialog)w).Populate(new[]
             {
                 new Core.Snippets.Placeholders.VariableSpec("收件人", "王总", Array.Empty<string>()),
@@ -1217,18 +1353,55 @@ public partial class App : Application
             // inline abbreviation conflict, the saved flash, the image section, the hotkey
             // capture transient, and every menu surface.
             Shot(t + "panel-empty", () => new SearchPanel(), w => ((SearchPanel)w).ShotsEmpty(), allHeights: false);
+            Shot(t + "trash-search", () => new TrashDialog(), w =>
+            {
+                var dialog = (TrashDialog)w;
+                dialog.ShotsPopulate();
+                dialog.Query.Text = "工作日";
+            }, allHeights: false);
+            Shot(t + "trash-selected", () => new TrashDialog(), w =>
+            {
+                var dialog = (TrashDialog)w;
+                dialog.ShotsPopulate();
+                dialog.Items.SelectAll();
+            }, allHeights: false);
+            Shot(t + "trash-image", () => new TrashDialog(), w =>
+            {
+                var dialog = (TrashDialog)w;
+                dialog.ShotsPopulate();
+                dialog.Items.SelectedIndex = 1;
+            }, allHeights: false);
             Shot(t + "trash-full", () => new TrashDialog(), w => ((TrashDialog)w).ShotsPopulate(), allHeights: false);
             Shot(t + "trash-full-narrow", () => new TrashDialog(), w => { ((TrashDialog)w).ShotsPopulate(); w.Width = w.MinWidth; }, allHeights: false);
             Shot(t + "manager-conflict", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsAbbrConflict(), allHeights: false);
-            // The abbr row is a horizontal StackPanel — infinite width, no wrap. At the window's own
-            // MinWidth the conflict hint is the error text that gets clipped first.
+            Shot(t + "manager-trigger", () => new ManagerWindow(), w => ((ManagerWindow)w).Abbr.Text = "mail", allHeights: false);
             Shot(t + "manager-conflict-narrow", () => new ManagerWindow(), w => { w.Width = w.MinWidth; ((ManagerWindow)w).ShotsAbbrConflict(); }, allHeights: false);
+            Shot(t + "manager-edit", () => new ManagerWindow(), w =>
+            {
+                var manager = (ManagerWindow)w;
+                manager.SnippetName.Text = "工作邮箱";
+                manager.Body.Text = "team@example.com";
+            });
             Shot(t + "manager-saved", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsSaved(), allHeights: false);
+            Shot(t + "image-viewer", () => new ImageViewer(ManagerWindow.ShotsPicture()), allHeights: false);
+            Shot(t + "image-add", () => new ManagerWindow(), w => ((ManagerWindow)w).ImageToggle.IsChecked = true, allHeights: false);
             Shot(t + "manager-image", () => new ManagerWindow(), w => ((ManagerWindow)w).ShotsImageSection(), allHeights: false);
             // Re-apply AFTER the fixture too: SettingsWindow's theme radio repaints the saved
             // theme during init (the same side effect the plain settings shot guards against),
             // which otherwise renders the light pass in dark.
+            foreach (var mode in new[] { "clip", "paste-enter" })
+                Shot(t + "output-" + mode, () => new SettingsWindow(), w =>
+                {
+                    var settings = (SettingsWindow)w;
+                    settings.ShotsSection(2);
+                    settings.OutputPanel.Children.OfType<System.Windows.Controls.RadioButton>().Single(r => Equals(r.Tag, mode)).IsChecked = true;
+                    settings.RestoreClipboard.IsChecked = mode == "paste-enter";
+                    Ui.ThemeService.Apply(activeTheme);
+                }, allHeights: false);
+            Shot(t + "manager-output", () => new ManagerWindow(), w => ((ManagerWindow)w).OutputMode.SelectedIndex = 2, allHeights: false);
             Shot(t + "settings-capture", () => new SettingsWindow(), w => { Ui.ThemeService.Apply(activeTheme); ((SettingsWindow)w).ShotsCapturing(); }, allHeights: false);
+            Shot(t + "settings-conflict", () => new SettingsWindow(), w => { Ui.ThemeService.Apply(activeTheme); ((SettingsWindow)w).ShotsCapturing(conflict: true); });
+            Shot(t + "settings-tap", () => new SettingsWindow(), w => { Ui.ThemeService.Apply(activeTheme); ((SettingsWindow)w).ShotsTap(); }, allHeights: false);
             // batch6: combo summon mode — the only way the "Ctrl/Alt/Shift/Win" hint (and the
             // combo capture box) appears on film; the machine defaults to tap mode.
             Shot(t + "settings-combo", () => new SettingsWindow(), w => { Ui.ThemeService.Apply(activeTheme); ((SettingsWindow)w).ShotsComboMode(); }, allHeights: false);
@@ -1261,7 +1434,14 @@ public partial class App : Application
                 ShotMenu(p.ShotsRowMenu(), t + "menu-row");
                 p.Close();
                 var m = new ManagerWindow();
+                ShotMenu(m.BuildCategoryMenu(), t + "menu-category");
+                ShotMenu(m.BuildSortMenu(), t + "menu-sort");
                 ShotMenu(m.ShotsSelectionMenu(), t + "menu-manager");
+                ShotMenu(m.ShotsSelectionMenu(multiple: true), t + "menu-manager-multi");
+                ShotMenu(m.BuildDestinationMenu(), t + "menu-destination");
+                m.ShotsAbbrConflict();
+                ShotMenu(m.BuildConflictMenu(), t + "menu-conflicts");
+                ShotMenu(m.ShotsResultMenu(), t + "menu-result");
                 m.Close();
             }
         }
@@ -1296,7 +1476,23 @@ public partial class App : Application
             // browse/hits split, and browse-only language shots could not show it.
             Shot($"{lang}-panel-search", () => new SearchPanel(), w => ((SearchPanel)w).ShotsFill("a"), allHeights: false);
             Shot($"{lang}-panel-nomatch", () => new SearchPanel(), w => ((SearchPanel)w).ShotsFill("zzqqxx"), allHeights: false);
+            Shot($"{lang}-trash-narrow", () => new TrashDialog(), w =>
+            {
+                ((TrashDialog)w).ShotsPopulate();
+                w.Width = w.MinWidth;
+                w.Height = 390;
+            }, allHeights: false);
             Shot($"{lang}-trash", () => new TrashDialog(), allHeights: false);
+            Shot($"{lang}-variables", () => new VariablesDialog(), w =>
+            {
+                var d = (VariablesDialog)w;
+                d.Populate([new("Environment", "production", ["production", "staging", "test"]), new("URL", "", []),
+                    new("API", "", [])]);
+                ((VariablesDialog.Field)d.Fields.Items[0]).Value = "test";
+            }, allHeights: false);
+            Shot($"{lang}-manager-image", () => new ManagerWindow(), w => { w.Width = w.MinWidth; ((ManagerWindow)w).ShotsImageSection(); }, allHeights: false);
+            Shot($"{lang}-settings-conflict", () => new SettingsWindow(), w => { w.Width = w.MinWidth; ((SettingsWindow)w).ShotsCapturing(conflict: true); }, allHeights: false);
+            Shot($"{lang}-manager-conflict", () => new ManagerWindow(), w => { w.Width = w.MinWidth; ((ManagerWindow)w).ShotsAbbrConflict(); }, allHeights: false);
             Shot($"{lang}-manager-narrow", () => new ManagerWindow(), w => { w.Width = w.MinWidth; }, allHeights: false);
             // AppDialog is 400 DIP and NoResize — the narrowest fixed window in the app, so it has
             // the least room to absorb a grown label. It used to be shot in the theme pass only,
@@ -1306,7 +1502,7 @@ public partial class App : Application
             // batch5: the input path and a destructive confirm with a verb-pair button — both are
             // text-density surfaces the theme pass alone can't prove in overflowing languages.
             Shot($"{lang}-dialog-prompt", () => new AppDialog(), PromptDress("Manager.NewCategory", "日常写作"), allHeights: false);
-            Shot($"{lang}-dialog-import", () => new AppDialog(), ConfirmDress("Msg.ImportConfirm", "Settings.ImportBackup"), allHeights: false);
+            Shot($"{lang}-dialog-import", () => new AppDialog(), RestoreDress, allHeights: false);
             // The tray menu is localized by ApplyMenu — the real app re-runs it via the culture
             // PropertyChanged subscription wired AFTER the --shots branch, so the harness calls it
             // directly. ar proves its RTL mirroring, de the longest item labels.
@@ -1396,27 +1592,29 @@ public partial class App : Application
     /// <summary>Build a snippet from the clipboard (name = first line trimmed to a listable length,
     /// body = full text), or null when it holds no usable text. Shared so the silent capture hotkey
     /// and the tray "new from clipboard" derive it identically.</summary>
-    private static (string Name, string Body)? ClipboardSnippet()
+    private (string Name, string Body)? ClipboardSnippet()
     {
         string text = "";
         try { if (System.Windows.Clipboard.ContainsText()) text = System.Windows.Clipboard.GetText(); } catch { }
-        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Balloon(LocalizationService.Instance["Msg.CaptureEmpty"], NotificationIcon.Warning);
+            return null;
+        }
 
         var name = Core.SnippetNaming.FromFirstLine(text);
         if (name.Length == 0) name = LocalizationService.Instance["Manager.NewSnippetName"];
         return (name, text);
     }
 
-    /// <summary>Silent capture (hotkey): route into an open Manager's model when possible, else
+    private void OnQuickCapture(object sender, RoutedEventArgs e) => CaptureClipboard();
+
+    /// <summary>Silent capture (hotkey or tray): route into an open Manager's model when possible, else
     /// save through AppState on a background read/write. A balloon is the only feedback.</summary>
     private async void CaptureClipboard()
     {
         var loc = LocalizationService.Instance;
-        if (ClipboardSnippet() is not { } cs)
-        {
-            Balloon(loc["Msg.CaptureEmpty"], NotificationIcon.Warning);
-            return;
-        }
+        if (ClipboardSnippet() is not { } cs) return;
 
         var manager = Windows.OfType<ManagerWindow>().FirstOrDefault();
         if (manager != null && await manager.TryAddCapturedSnippetAsync(cs.Name, cs.Body))

@@ -328,6 +328,16 @@ public static class Placeholders
     /// <summary>Any {…} token at all — what the legacy always-on pipeline would have acted on.</summary>
     public static bool HasAnyToken(string body) => !string.IsNullOrEmpty(body) && Token.IsMatch(body);
 
+    // Previewing an output action must not fill variables, read the clipboard or generate values.
+    public static bool HasCursor(string body) => CursorMatch(body) != null;
+
+    private static Match? CursorMatch(string body)
+    {
+        foreach (Match m in Token.Matches(body))
+            if (IsCursor(m.Groups[1].Value.Trim())) return m;
+        return null;
+    }
+
     /// <summary>
     /// Like <see cref="Fill"/>, but also returns how many characters lie after the
     /// <c>{光标}</c> marker in the result — i.e. how many times to press Left after
@@ -344,9 +354,7 @@ public static class Placeholders
         // midnight boundary would paste two different times in a single snippet.
         var stamp = now ?? DateTime.Now;
 
-        Match? cursor = null;
-        foreach (Match m in Token.Matches(body))
-            if (IsCursor(m.Groups[1].Value.Trim())) { cursor = m; break; }
+        var cursor = CursorMatch(body);
 
         if (cursor == null) return (Fill(body, values, clipboard, stamp, culture), 0, false);
 

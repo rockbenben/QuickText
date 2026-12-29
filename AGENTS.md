@@ -68,8 +68,8 @@ QuickText.exe --shots <directory>
 
 ## 6. CI and releases
 
-- The git tag is the version source. A source build takes the newest reachable tag; CI passes the tag to `dotnet publish`. Do not maintain a second version number in the app or docs.
-- Read `.github/workflows/ci.yml` before changing CI. It runs the test floor, a window smoke check, all four publish profiles and the installer, checksum/attestation and the release job. A release is not proven by a green local build; verify the latest release and every downloadable asset separately.
+- The git tag is the version source. A source build takes the newest reachable tag; CI passes the tag to `dotnet publish`. The only literal fallback is `VersionFallback` in `src/QuickText.App/QuickText.App.csproj` (used when no tag or `-p:Version` is available, e.g. a source zip); bump it with the release. Do not add version numbers anywhere else in the app or docs.
+- Read `.github/workflows/ci.yml` before changing CI. It runs the test floor, a window smoke check, all four publish profiles and the installer, checksum/attestation and the release job. Both native ARM64 ZIP checks and publication use the same artifact ID. The Linux release job verifies the draft before publishing, then verifies Latest and the downloaded assets. A release is not proven by a green local build; verify the latest release and every downloadable asset separately.
 - Do not add Dependabot. Dependency versions are checked manually before a release with `dotnet list package --outdated`, `dotnet list package --vulnerable --include-transitive`, and the Action major check.
 - The winget manifest is owned by the external `rockbenben/winget-manifests` repository. Do not submit a second manifest from this repository; doing so opens a duplicate PR.
 - Do not push, create a tag, publish a release or edit published assets without explicit maintainer approval. A local commit is not a release.

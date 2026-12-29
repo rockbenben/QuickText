@@ -31,6 +31,14 @@ public sealed class Snippet
 
     public bool IsImage => !string.IsNullOrEmpty(ImagePath);
 
+    // All fields are values or immutable strings. A draft must keep its id and timestamp.
+    public Snippet Copy() => (Snippet)MemberwiseClone();
+
+    public bool SameContent(Snippet other) =>
+        Id == other.Id && UpdatedAt.EqualsExact(other.UpdatedAt) && Name == other.Name &&
+        Abbr == other.Abbr && Body == other.Body && UseVariables == other.UseVariables &&
+        OutputMode == other.OutputMode && ImagePath == other.ImagePath && CodeFormat == other.CodeFormat;
+
     /// <summary>A "new" row the user never filled in: nothing to insert (no body, image, or
     /// abbreviation) and only a blank or untouched-default name — so the Manager discards it on
     /// close instead of persisting an empty row. <paramref name="defaultName"/> is the localized

@@ -14,10 +14,6 @@
     <SolidColorBrush x:Key="Brush.Stroke" Color="#241B1E24"/>
     <SolidColorBrush x:Key="Brush.Divider" Color="#141B1E24"/>
     <SolidColorBrush x:Key="Brush.RowHover" Color="#0C1B1E24"/>
-    <!-- 0x38, not 0x1F: the same 12% tint that reads clearly on a dark surface only reaches 1.17:1
-         against this near-white row background, and the Manager's snippet list has no other
-         selected-state cue (the search panel at least adds an accent bar and an arrow). 0x38 puts
-         light at 1.36:1, just past the dark theme's 1.31:1, without tinting the row green. -->
     <SolidColorBrush x:Key="Brush.RowSelected" Color="#380E7A61"/>
     <SolidColorBrush x:Key="Brush.Accent" Color="#0E7A61"/>
     <SolidColorBrush x:Key="Brush.AccentHover" Color="#0B6350"/>
@@ -35,19 +31,15 @@
     <SolidColorBrush x:Key="Brush.KeycapBorder" Color="#2A1B1E24"/>
     <SolidColorBrush x:Key="Brush.KeycapText" Color="#39414B"/>
     <SolidColorBrush x:Key="Brush.FooterBg" Color="#0A1B1E24"/>
-    <!-- Ink, not white: the dark ramp's 20%-white thumb composites to 249 on this near-white
-         surface (a 2-level difference — invisible). 0x40 puts the resting thumb at 1.69:1,
-         alongside 夜行's 1.60:1; both stay under WCAG's 3:1 for non-text parts on purpose,
-         matching how a dormant native scrollbar reads, and the hover tint clears 3:1 in dark
-         (2.14:1 here). Measured, not eyeballed: the pill composites to 192 on Surface. -->
-    <SolidColorBrush x:Key="Brush.ScrollThumb" Color="#401B1E24"/>
-    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#591B1E24"/>
+    <!-- Opaque, muted ink keeps the narrow thumb distinguishable and darkens on hover. -->
+    <SolidColorBrush x:Key="Brush.ScrollThumb" Color="#7B848D"/>
+    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#626B74"/>
     <SolidColorBrush x:Key="Brush.Star" Color="#8F6300"/>
     <SolidColorBrush x:Key="Brush.Amber" Color="#FF8A5A00"/>
     <SolidColorBrush x:Key="Brush.ButtonBg" Color="#FFFFFFFF"/>
     <SolidColorBrush x:Key="Brush.ButtonHover" Color="#FFE9ECF0"/>
     <SolidColorBrush x:Key="Brush.ButtonBorder" Color="#331B1E24"/>
     <SolidColorBrush x:Key="Brush.Error" Color="#B3261E"/>
-    <SolidColorBrush x:Key="Brush.LineNumber" Color="#8A929C"/>
+    <SolidColorBrush x:Key="Brush.LineNumber" Color="#616A75"/>
     <SolidColorBrush x:Key="Brush.Neutral" Color="#7A828D"/>
 </ResourceDictionary>
